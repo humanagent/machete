@@ -1,0 +1,6 @@
+{
+  "name": "@machete/video",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A YouTube video in a small window that floats over everything."
+}

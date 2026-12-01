@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'"
+    />
+    <title>Video</title>
+    <link rel="stylesheet" href="../machete.css" />
+    <!-- What things look like is in core/design; here, only where they go. The video itself is drawn by the
+         main process over this page; this is only what shows with nothing to play. -->
+    <style>
+      .panel {
+        border-radius: 0;
+        -webkit-app-region: drag;
+      }
+      form {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 8px;
+        padding: var(--gap);
+      }
+      .field {
+        -webkit-app-region: no-drag;
+      }
+      /* With a video, this page is under it: dragging there would move the window instead of the video's slider.
+         Only the video's own top edge drags then. */
+      .playing .panel {
+        -webkit-app-region: no-drag;
+      }
+      .hint {
+        color: var(--text-dim);
+        font-size: 11.5px;
+        text-align: center;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <form id="form">
+        <input id="link" class="field" type="text" placeholder="Paste a YouTube link" spellcheck="false" />
+        <p id="hint" class="hint">Or copy one and press ⇧⌘R</p>
+      </form>
+    </div>
+    <script src="main.js"></script>
+  </body>
+</html>

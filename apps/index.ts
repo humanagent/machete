@@ -8,6 +8,7 @@ import { rewrite } from './rewrite/app';
 import { screenshot } from './screenshot/app';
 import { snippets } from './snippets/app';
 import { windows } from './windows/app';
+import { video } from './video/app';
 
 export const APPS: ReadonlyArray<AppManifest> = [
   copilot,
@@ -18,4 +19,5 @@ export const APPS: ReadonlyArray<AppManifest> = [
   screenshot,
   snippets,
   calculator,
+  video,
 ];

@@ -40,6 +40,10 @@
       "name": "@machete/snippets",
       "version": "0.0.0",
     },
+    "apps/video": {
+      "name": "@machete/video",
+      "version": "0.0.0",
+    },
     "apps/windows": {
       "name": "@machete/windows",
       "version": "0.0.0",
@@ -89,6 +93,8 @@
     "@machete/screenshot": ["@machete/screenshot@workspace:apps/screenshot"],
 
     "@machete/snippets": ["@machete/snippets@workspace:apps/snippets"],
+
+    "@machete/video": ["@machete/video@workspace:apps/video"],
 
     "@machete/windows": ["@machete/windows@workspace:apps/windows"],
 

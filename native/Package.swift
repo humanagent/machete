@@ -17,6 +17,7 @@ let package = Package(
             path: "Sources/MacheteNative",
             linkerSettings: [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
                                            "-Xlinker", "\(root)/Info.plist"])]
-        )
+        ),
+        .testTarget(name: "MacheteNativeTests", dependencies: ["machete-native"], path: "Tests/MacheteNativeTests"),
     ]
 )

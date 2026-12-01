@@ -13,6 +13,7 @@ A suite of small Mac tools in one menu bar app, built with Electron; macOS today
 - **Snippets**: abbreviations that become text as you type, in any app.
 - **Rewrite**: fixes or rewrites the text you selected, in any app.
 - **Screenshots**: the screen or an area, with a frame around it if you want.
+- **Video**: copy a YouTube link and press ⇧⌘R: the video plays alone in a small window that floats over everything, on the external screen if there is one. ⇧⌘R again (or Esc) pauses and hides it, and again brings it back where it was. Drag it from its top edge, resize it from the corners; a double click on the left half goes back 20 s, on the right half forward 20 s. The link goes to YouTube, nothing else leaves the Mac.
 - **Calculator**: a notepad that calculates as you type (`$20 in eur - 5%`, `20 inches in cm`).
 
 ## Features

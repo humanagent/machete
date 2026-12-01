@@ -1,6 +1,6 @@
 # Contributing
 
-Machete is a menu bar app made of mini apps. Each one lives in its own folder in `apps/`, and anyone can add one. Eight come with it; the ninth can be yours.
+Machete is a menu bar app made of mini apps. Each one lives in its own folder in `apps/`, and anyone can add one. Nine come with it; the tenth can be yours.
 
 ## Start
 

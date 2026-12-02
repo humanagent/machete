@@ -50,3 +50,14 @@ export const parseVideo = (text: string): Video | undefined => {
 export const REFERRER = 'https://machete.com.ar/';
 export const playerUrl = (v: Video): string =>
   `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0${v.start > 0 ? `&start=${v.start}` : ''}`;
+
+/** True when `link` is a video and not the one already loaded (another id, or another start). */
+export const isNewVideo = (link: Video | undefined, current: Video | undefined): link is Video =>
+  link !== undefined && (link.id !== current?.id || link.start !== current.start);
+
+/** What ⇧⌘R does: a new link in the clipboard always plays, even with the window up; otherwise it toggles. */
+export const shortcutAction = (
+  visible: boolean,
+  link: Video | undefined,
+  current: Video | undefined,
+): 'load' | 'resume' | 'hide' => (isNewVideo(link, current) ? 'load' : visible ? 'hide' : 'resume');

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { parseVideo, playerUrl } from '../../../apps/video/youtube';
+import { parseVideo, playerUrl, shortcutAction } from '../../../apps/video/youtube';
 
 const ID = 'dQw4w9WgXcQ';
 
@@ -50,4 +50,16 @@ test('the player plays it alone, from where it starts', () => {
     `https://www.youtube.com/embed/${ID}?autoplay=1&playsinline=1&rel=0`,
   );
   expect(playerUrl({ id: ID, start: 90 })).toContain('&start=90');
+});
+
+test('⇧⌘R with a new link in the clipboard switches the video, even while one is showing', () => {
+  const a = { id: ID, start: 0 };
+  const b = { id: 'aaaaaaaaaaa', start: 0 };
+  expect(shortcutAction(true, b, a)).toBe('load');
+  expect(shortcutAction(false, b, a)).toBe('load');
+  expect(shortcutAction(true, { id: ID, start: 30 }, a)).toBe('load');
+  expect(shortcutAction(true, a, a)).toBe('hide');
+  expect(shortcutAction(true, undefined, a)).toBe('hide');
+  expect(shortcutAction(false, a, a)).toBe('resume');
+  expect(shortcutAction(false, undefined, undefined)).toBe('resume');
 });

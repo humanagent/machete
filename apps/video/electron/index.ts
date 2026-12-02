@@ -1,5 +1,6 @@
 // What Video does in Machete: a YouTube video in a small window that floats over everything. ⇧⌘R shows it and
-// plays (the link in the clipboard, if there's a new one), and pressed again pauses and hides it.
+// plays (the link in the clipboard, if there's a new one), and pressed again pauses and hides it. A new link in
+// the clipboard always wins: ⇧⌘R (or ⌘V over the video) switches to it, even while one is showing.
 import { BrowserWindow, clipboard, ipcMain, WebContentsView } from 'electron';
 import { Effect, Option, Schema, Semaphore } from 'effect';
 import { otherScreen } from '../../../core/electron/ActiveScreen';
@@ -9,7 +10,7 @@ import { makeRunner } from '../../../core/electron/Runner';
 import { preloadFile, rendererFile } from '../../../core/electron/paths';
 import { video } from '../app';
 import { CHANNELS, VideoCommand, type VideoState } from '../ipc';
-import { parseVideo, playerUrl, REFERRER, type Video } from '../youtube';
+import { isNewVideo, parseVideo, playerUrl, REFERRER, shortcutAction, type Video } from '../youtube';
 
 /** Just the video, no bar or buttons: 40% of the screen's width, at 16:9. */
 const sizeOn = (area: { readonly width: number }) => {
@@ -101,9 +102,22 @@ export const VideoApp = runApp(
       // The player's own links (the title, the logo) open in the browser, not in the little window.
       view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       view.webContents.on('will-navigate', (e) => e.preventDefault());
-      // Esc on the video does what the shortcut does: pause and hide.
-      view.webContents.on('before-input-event', (_e, input) => {
-        if (input.type === 'keyDown' && input.key === 'Escape') run(hide);
+      // Esc on the video does what the shortcut does: pause and hide. ⌘V plays the link in the clipboard.
+      view.webContents.on('before-input-event', (e, input) => {
+        if (input.type !== 'keyDown') return;
+        if (input.key === 'Escape') run(hide);
+        else if (
+          input.key.toLowerCase() === 'v' &&
+          (input.meta || input.control) &&
+          !input.shift &&
+          !input.alt
+        ) {
+          e.preventDefault();
+          void Promise.resolve(clipboard.readText()).then((text) => {
+            const link = parseVideo(text);
+            if (isNewVideo(link, current)) load(link);
+          });
+        }
       });
       view.webContents.on('dom-ready', () => {
         void view.webContents.insertCSS(DRAG).catch(() => undefined);
@@ -146,8 +160,8 @@ export const VideoApp = runApp(
 
     const show = Effect.gen(function* () {
       const w = yield* ensure;
-      const link = parseVideo(yield* Effect.promise(() => clipboard.readText()));
-      if (link && (link.id !== current?.id || link.start !== current.start)) load(link);
+      const link = parseVideo(yield* Effect.promise(() => Promise.resolve(clipboard.readText())));
+      if (isNewVideo(link, current)) load(link);
       else js(PLAY);
       send();
       fit();
@@ -180,7 +194,12 @@ export const VideoApp = runApp(
     );
 
     return {
-      shortcuts: { toggle: Effect.suspend(() => (alive()?.isVisible() ? hide : show)) },
+      shortcuts: {
+        toggle: Effect.gen(function* () {
+          const link = parseVideo(yield* Effect.promise(() => Promise.resolve(clipboard.readText())));
+          yield* shortcutAction(alive()?.isVisible() ?? false, link, current) === 'hide' ? hide : show;
+        }),
+      },
     };
   }),
 );

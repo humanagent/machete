@@ -2,7 +2,7 @@
 
 A suite of small Mac tools in one menu bar app, built with Electron; macOS today, Windows next. Why it exists: [Personal software thesis](https://medium.com/@humanagent/personal-software-thesis-31aa475246c7).
 
-**[Download for Mac](https://machetetools.com/download/Machete.dmg)** (macOS 14+, Apple Silicon), or try every program in the browser, without an account, at [machetetools.com](https://machetetools.com/).
+There's no download: your coding agent builds it on your Mac ([Install with an agent](#install-with-an-agent)). Or try every program in the browser, without an account, at [machetetools.com](https://machetetools.com/).
 
 ![Machete's panels on a desktop; when the screen is shared, only the ones shown stay](https://machetetools.com/img/machete.gif)
 
@@ -31,6 +31,21 @@ A suite of small Mac tools in one menu bar app, built with Electron; macOS today
 - **Calculator**: ⇧⌘D opens a sheet where every line shows its result: arithmetic, percentages (`15% of 200`, `200 + 10%`), units (`5 kg in lb`, `100 °F in °C`), currencies with daily rates (`100 usd in ars`), variables (`rent = 1200`), `prev`, `sum`, `# headings`, `Label: 3 * 4`. Click a result to copy it.
 - **Ghosts**: every panel stays out of screenshots and screen shares. The ghost in each shows that one, until you click it again or quit. Only the screenshots' floating previews always stay hidden.
 - **Private Copilot**: stays out of sight until you call it. No Dock icon, resizable by dragging its edges.
+
+## Install with an agent
+
+Paste this into Claude Code, Codex or any coding agent:
+
+> Build and install Machete on my Mac from https://github.com/humanagent/machete, following its README's "Install with an agent" section.
+
+What the agent does (or you, by hand):
+
+1. Checks the requirements: macOS 14+ on Apple Silicon, Xcode command-line tools (`xcode-select --install`), [Bun](https://bun.com) 1.4+ (`curl -fsSL https://bun.com/install | bash`).
+2. Clones and builds: `git clone https://github.com/humanagent/machete && cd machete && bun install && bun run pack`. The app is `dist/mac-arm64/Machete.app`, signed ad hoc on this Mac.
+3. Installs and opens it: `pkill -x Machete; rm -rf /Applications/Machete.app; ditto dist/mac-arm64/Machete.app /Applications/Machete.app && open /Applications/Machete.app`.
+4. Tells you what to grant in System Settings → Privacy & Security, as each program asks: **Accessibility** (Windows, Snippets, Rewrite, Dictation), **Input Monitoring** (Snippets, right-hand modifier shortcuts), **Screen & System Audio Recording** (Copilot, Screenshots), **Microphone** and **Speech Recognition** (Copilot, Dictation). Copilot and Rewrite also need Sign in with ChatGPT, from Settings.
+
+To update, `git pull` and steps 2 and 3 again. An ad-hoc build is a new app to macOS, so it asks for the permissions again after each rebuild.
 
 ## Settings
 

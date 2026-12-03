@@ -42,7 +42,8 @@ final class Transcriber {
         do {
             try await open()
         } catch {
-            await stop()
+            // Closing waits for the analyzer, which can hang with macOS audio: the error goes back now.
+            Task { await self.stop() }
             throw error
         }
         if stopped { await stop() }
@@ -79,8 +80,10 @@ final class Transcriber {
                 me26 = me
                 try await me.start()
                 if stopped { return await me.finish() }
-                do { try mic.start(micSink { [weak me] buf in me?.append(buf) }); Log.write("listen: mic started") } catch {
+                do { try await mic.start(micSink { [weak me] buf in me?.append(buf) }); Log.write("listen: mic started") } catch {
                     Log.write("listen: mic FAILED \(error)")
+                    // Dictation is only the microphone: without it, there's nothing to record.
+                    if !includeSystem { throw error }
                     onError?("Microphone unavailable: \(error.localizedDescription)")
                 }
             } else if includeSystem {
@@ -109,7 +112,8 @@ final class Transcriber {
             let me = makeStream(.me)
             self.me = me
             me.start()
-            do { try mic.start(micSink { [weak me] buf in me?.append(buf) }) } catch {
+            do { try await mic.start(micSink { [weak me] buf in me?.append(buf) }) } catch {
+                if !includeSystem { throw error }
                 onError?("Microphone unavailable: \(error.localizedDescription)")
             }
         }
@@ -293,24 +297,65 @@ final class RequestBox: @unchecked Sendable {
 
 // MARK: - Audio sources
 
-/// Used from the main thread; only the tap runs on the audio one.
-final class MicCapture {
+/// Resumes a continuation once: whoever comes first (the work or its timeout) wins.
+final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+    init(_ c: CheckedContinuation<T, Error>) { continuation = c }
+    /// False when it had already been resumed.
+    @discardableResult func resume(_ result: Result<T, Error>) -> Bool {
+        lock.lock(); let c = continuation; continuation = nil; lock.unlock()
+        guard let c else { return false }
+        c.resume(with: result)
+        return true
+    }
+}
+
+/// The microphone, opened on its own queue: when macOS audio hangs (a daemon that doesn't answer), opening it can
+/// block forever, and it must take only this queue with it, never the helper's main thread.
+final class MicCapture: @unchecked Sendable {
+    /// How long opening the microphone may take before it counts as stuck.
+    static let openTimeout: TimeInterval = 5
+    static let stuck = "The microphone isn't responding: macOS audio is stuck. Restarting the Mac fixes it."
+
     private let engine = AVAudioEngine()
+    private let queue = DispatchQueue(label: "machete.mic")
+    // Touched only on `queue`.
     private var running = false
     private var sink: ((AVAudioPCMBuffer) -> Void)?
     private var observer: NSObjectProtocol?
     private var retries = 0
-    var formatDescription: String { "\(engine.inputNode.outputFormat(forBus: 0))" }
+    private var formatDescription: String { "\(engine.inputNode.outputFormat(forBus: 0))" }
 
-    func start(_ sink: @escaping (AVAudioPCMBuffer) -> Void) throws {
+    func start(_ sink: @escaping (AVAudioPCMBuffer) -> Void, timeout: TimeInterval = MicCapture.openTimeout) async throws {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            let once = ResumeOnce(c)
+            queue.async { [self] in
+                do {
+                    try startOnQueue(sink)
+                    // Opened after the caller gave up: nobody is listening, close it again.
+                    if !once.resume(.success(())) { stopOnQueue() }
+                } catch {
+                    once.resume(.failure(error))
+                }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if once.resume(.failure(HelperError(message: MicCapture.stuck))) {
+                    Log.write("listen: mic open timed out after \(Int(timeout))s")
+                }
+            }
+        }
+    }
+
+    private func startOnQueue(_ sink: @escaping (AVAudioPCMBuffer) -> Void) throws {
         running = true
         self.sink = sink
         // Headphones connect, the default input changes: macOS stops the engine, and it's up to us to start it again.
         observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in self?.restart() }
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in self?.queue.async { self?.restart() } }
         do { try open() } catch {
-            stop()
+            stopOnQueue()
             throw error
         }
     }
@@ -321,7 +366,10 @@ final class MicCapture {
         let format = input.outputFormat(forBus: 0)
         // Between two devices there is none, and a tap on it would crash.
         guard format.sampleRate > 0, format.channelCount > 0 else { throw HelperError(message: "No microphone.") }
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buf, _ in sink(buf) }
+        // No format: the tap takes the input's current one. A format read a moment earlier can already be stale (the
+        // device switched to 48 kHz), and a mismatched tap throws an exception Swift can't catch: the helper dies.
+        // The analyzer converts whatever comes.
+        input.installTap(onBus: 0, bufferSize: 2048, format: nil) { buf, _ in sink(buf) }
         engine.prepare()
         try engine.start()
     }
@@ -343,11 +391,16 @@ final class MicCapture {
             retries += 1
             Log.write("listen: mic restart FAILED (\(retries)) \(error)")
             guard retries <= 10 else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.restart() }
+            queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.restart() }
         }
     }
 
+    /// Never waits: if the queue is stuck opening, this runs (or not) after it, without holding the caller.
     func stop() {
+        queue.async { [self] in stopOnQueue() }
+    }
+
+    private func stopOnQueue() {
         guard running else { return }
         running = false
         if let observer { NotificationCenter.default.removeObserver(observer) }

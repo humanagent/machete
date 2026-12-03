@@ -79,7 +79,8 @@ export class Dictation extends Context.Service<Dictation, DictationShape>()('mac
       const cancel: Effect.Effect<void> = Effect.gen(function* () {
         if ((yield* Ref.get(phase)) === 'idle') return;
         yield* Ref.set(phase, 'finishing');
-        yield* helper.dictateStop(true).pipe(Effect.ignore);
+        // The pill closes now; the helper stops in the background (it may be stuck on the microphone).
+        yield* helper.dictateStop(true).pipe(Effect.ignore, Effect.forkDetach);
         yield* Effect.logInfo('dictation: cancelled');
         yield* end(Duration.zero);
       });

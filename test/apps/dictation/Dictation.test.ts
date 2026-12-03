@@ -67,6 +67,8 @@ const run = <A>(
     ),
   );
 
+const settle = Effect.sleep('20 millis');
+
 test('toggle starts, toggle again types the words into the app that had focus', async () => {
   const result = await run(({ dictation, pill, helper }) =>
     Effect.gen(function* () {
@@ -95,7 +97,9 @@ test('cancel types nothing', async () => {
       yield* dictation.toggle;
       const afterKey = yield* dictation.phase;
       yield* dictation.cancel;
-      return { afterKey, phase: yield* dictation.phase, typed: helper.log.typed, calls: helper.log.calls };
+      const phase = yield* dictation.phase;
+      yield* settle;
+      return { afterKey, phase, typed: helper.log.typed, calls: helper.log.calls };
     }),
   );
   expect(result.afterKey).toBe('recording');
@@ -104,7 +108,19 @@ test('cancel types nothing', async () => {
   expect(result.calls).toContain('dictate.stop:true');
 });
 
-const settle = Effect.sleep('20 millis');
+test('Esc closes the pill at once, even with the helper stuck on the microphone', async () => {
+  const result = await run(
+    ({ dictation, pill }) =>
+      Effect.gen(function* () {
+        yield* dictation.toggle;
+        yield* dictation.cancel.pipe(Effect.timeout('100 millis'), Effect.orDie);
+        return { pill: [...pill], phase: yield* dictation.phase };
+      }),
+    { dictateStop: () => Effect.never },
+  );
+  expect(result.phase).toBe('idle');
+  expect(result.pill).toEqual(['show:TextEdit', 'esc:on', 'esc:off', 'hide']);
+});
 
 test('a dictation that cannot start says why in the pill, then hides it', async () => {
   const result = await run(

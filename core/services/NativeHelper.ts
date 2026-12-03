@@ -26,7 +26,13 @@ import { HelperError } from '../errors';
 
 export const HelperEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal('partial'), speaker: Speaker, text: Schema.String }),
-  Schema.Struct({ type: Schema.Literal('commit'), speaker: Speaker, text: Schema.String }),
+  /** `at`: epoch ms when the line's audio began, when the engine knows it (macOS 26). */
+  Schema.Struct({
+    type: Schema.Literal('commit'),
+    speaker: Speaker,
+    text: Schema.String,
+    at: Schema.optional(Schema.Number),
+  }),
   Schema.Struct({ type: Schema.Literal('error'), message: Schema.String }),
   Schema.Struct({ type: Schema.Literal('stopped') }),
   Schema.Struct({ type: Schema.Literal('log'), message: Schema.String }),

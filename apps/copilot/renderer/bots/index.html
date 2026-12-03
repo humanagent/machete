@@ -50,6 +50,10 @@
         flex: 1;
         padding: 0 8px 0 14px;
       }
+      /* A short list: the other two take the room. */
+      textarea.words {
+        flex: 0 0 84px;
+      }
       .over textarea {
         background: var(--fill-selected);
       }
@@ -76,6 +80,10 @@
         <textarea id="instructions" class="field"></textarea>
         <label class="label" for="context">What it should know: notes, documents, who you are</label>
         <textarea id="context" class="field"></textarea>
+        <label class="label" for="words"
+          >Names and terms, one per line: recordings get them spelled right</label
+        >
+        <textarea id="words" class="field words" placeholder="Akash&#10;Home Node&#10;Cheng"></textarea>
         <footer class="foot">
           <span id="note"></span>
           <button id="ghost" class="ghost" type="button"></button>

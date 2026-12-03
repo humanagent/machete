@@ -2,7 +2,7 @@
 import type { BotsState, Profile } from './domain';
 import type { BotsReply, BotsRequest } from './ipc';
 
-export type BotField = 'name' | 'instructions' | 'context';
+export type BotField = 'name' | 'instructions' | 'context' | 'words';
 export const SAVE_DELAY_MS = 250;
 
 /** By name; all of them when nothing was typed. */

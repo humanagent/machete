@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as L from '../../../apps/copilot/logic';
+import type { TranscriptLine } from '../../../apps/copilot/domain';
 import { Strings } from '../../../apps/copilot/strings';
 
 describe('isSilent', () => {
@@ -98,6 +99,35 @@ test('clock and recordedSeconds', () => {
   expect(L.recordedSeconds({ isPaused: true, listenStart: 1_000, recordedBefore: 5.9 }, 99_000)).toBe(5);
 });
 
+describe('offsetAt', () => {
+  const live = { isPaused: false, listenStart: 10_000, recordedBefore: 30 };
+  test('a line lands where it began, not where it was committed', () => {
+    // Began 47 s into this segment, committed 22 s later.
+    expect(L.offsetAt(live, 57_000, 79_000)).toBe(77);
+    expect(L.recordedSeconds(live, 79_000)).toBe(99);
+  });
+  test('no start, a start before the resume, or paused: the commit second, as before', () => {
+    expect(L.offsetAt(live, undefined, 79_000)).toBe(99);
+    expect(L.offsetAt(live, 9_000, 79_000)).toBe(99);
+    expect(L.offsetAt({ ...live, isPaused: true }, 57_000, 79_000)).toBe(30);
+  });
+  test('never after now, never before 0', () => {
+    expect(L.offsetAt(live, 90_000, 79_000)).toBe(99);
+    expect(L.offsetAt({ ...live, recordedBefore: 0 }, 10_000, 10_500)).toBe(0);
+  });
+});
+
+test('bySaid: by start, ties in arrival order', () => {
+  // 1:09 in the call: Them's long line (began 0:47) committed after my "Yeah." (1:08).
+  const lines = [
+    { id: 'yeah', offset: 68 },
+    { id: 'long', offset: 47 },
+    { id: 'a', offset: 68 },
+  ];
+  expect(L.bySaid(lines).map((l) => l.id)).toEqual(['long', 'yeah', 'a']);
+  expect(lines[0]?.id).toBe('yeah');
+});
+
 test('transcriptText', () => {
   expect(
     L.transcriptText([
@@ -162,4 +192,52 @@ test('a Follow answer shows while streaming once it is clearly not SILENT', () =
   expect(L.showsWhileStreaming('[SILENT] and')).toBe(false);
   expect(L.showsWhileStreaming('It is')).toBe(false);
   expect(L.showsWhileStreaming('Four plus four is eight')).toBe(true);
+});
+
+describe('spelling a saved transcript right', () => {
+  const line = (id: string, text: string): TranscriptLine => ({ id, speaker: 'them', text, offset: 0 });
+  const lines = [
+    line('a', 'Home note is an alternative to building your own provider.'),
+    line('b', 'Exactly.'),
+    line('c', 'It is an answerable playbook.'),
+  ];
+
+  test('termsOf: one per line or comma, trimmed, once', () => {
+    expect(L.termsOf(' Akash\nHome Node, Cheng\n\nAkash ')).toEqual(['Akash', 'Home Node', 'Cheng']);
+    expect(L.termsOf('')).toEqual([]);
+  });
+
+  test('correctionText numbers the lines from where the chunk starts', () => {
+    expect(L.correctionText(['Ansible'], [lines[2]!], 2)).toBe(
+      '<terms>\nAnsible\n</terms>\n<transcript>\n2 Them: It is an answerable playbook.\n</transcript>',
+    );
+  });
+
+  test('parseCorrections: JSON, fenced or not; anything else is none', () => {
+    const fixed = [{ n: 0, text: 'Home Node is it.' }];
+    expect(L.parseCorrections(JSON.stringify(fixed))).toEqual(fixed);
+    expect(L.parseCorrections('```json\n' + JSON.stringify(fixed) + '\n```')).toEqual(fixed);
+    expect(L.parseCorrections('Sure! Here are the fixes')).toEqual([]);
+    expect(L.parseCorrections('[{"n":"0","text":1}]')).toEqual([]);
+  });
+
+  test('applyCorrections respells, keeps what was heard, refuses rewrites and lines that do not exist', () => {
+    const r = L.applyCorrections(lines, [
+      { n: 0, text: 'Home Node is an alternative to building your own provider.' },
+      { n: 1, text: 'Exactly, and let me tell you a much longer story about the whole network.' },
+      { n: 2, text: 'It is an Ansible playbook.' },
+      { n: 7, text: 'Nope.' },
+    ]);
+    expect(r.changed).toBe(2);
+    expect(r.lines.map((l) => [l.text, l.heard])).toEqual([
+      ['Home Node is an alternative to building your own provider.', lines[0]!.text],
+      ['Exactly.', undefined],
+      ['It is an Ansible playbook.', lines[2]!.text],
+    ]);
+    expect(r.refused).toEqual(['line 1: rewritten, not respelled', 'line 7: no such line']);
+    // Corrected twice, it still remembers the first thing heard.
+    expect(L.applyCorrections(r.lines, [{ n: 2, text: 'It is the Ansible playbook.' }]).lines[2]?.heard).toBe(
+      lines[2]!.text,
+    );
+  });
 });

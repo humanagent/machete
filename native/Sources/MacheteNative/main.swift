@@ -24,7 +24,7 @@ import AVFoundation
 //   {"id":14,"cmd":"selection.replace","text":…,"pid":…} -> {"id":14,"ok":true,"pasted":true|false} (false: left on the clipboard)
 //   {"id":15,"cmd":"wallpaper"}                        -> {"id":15,"ok":true,"dataURL":…} (the desktop picture of the screen under the pointer)
 //   machete-native text-replacements                -> prints the Mac's text replacements as JSON (one-shot)
-// events: {"type":"partial"|"commit","speaker":"me"|"them","text":…}, {"type":"error","message":…}, {"type":"log",…}
+// events: {"type":"partial"|"commit","speaker":"me"|"them","text":…} (a commit may carry "at": epoch ms its audio began), {"type":"error","message":…}, {"type":"log",…}
 
 let args = CommandLine.arguments
 
@@ -178,7 +178,11 @@ final class Server {
             let before = transcriber
             let t = Transcriber(locale: Locale(identifier: cmd["locale"] as? String ?? "en-US"))
             t.onPartial = { speaker, text in Out.emit(["type": "partial", "speaker": speaker.rawValue, "text": text]) }
-            t.onCommit = { speaker, text in Out.emit(["type": "commit", "speaker": speaker.rawValue, "text": text]) }
+            t.onCommit = { speaker, text, at in
+                var event: [String: Any] = ["type": "commit", "speaker": speaker.rawValue, "text": text]
+                if let at { event["at"] = at }
+                Out.emit(event)
+            }
             t.onError = { message in Out.emit(["type": "error", "message": message]) }
             // Before waiting for anything, so a stop that arrives meanwhile finds it.
             transcriber = t
@@ -213,7 +217,7 @@ final class Server {
             let before = dictation
             let d = Transcriber(locale: Locale(identifier: cmd["locale"] as? String ?? "en-US"), includeSystem: false)
             d.onPartial = { [weak self] _, text in self?.dictationPartial = text }
-            d.onCommit = { [weak self] _, text in self?.dictationText.append(text); self?.dictationPartial = "" }
+            d.onCommit = { [weak self] _, text, _ in self?.dictationText.append(text); self?.dictationPartial = "" }
             d.onError = { message in Out.emit(["type": "dictation.error", "message": message]) }
             d.onLevel = { [weak self] level in
                 Task { @MainActor in

@@ -1,4 +1,4 @@
-// Bots in <support>/profiles.json: [{ id: "UPPERCASE-UUID", name, instructions, context }].
+// Bots in <support>/profiles.json: [{ id: "UPPERCASE-UUID", name, instructions, context, words }].
 import { randomUUID } from 'node:crypto';
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from 'effect';
 import { Profile } from '../domain';
@@ -13,6 +13,7 @@ const StoredProfile = Schema.Struct({
   name: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
+  words: Schema.optional(Schema.String),
 });
 const StoredProfiles = Schema.Array(StoredProfile);
 const Profiles = Schema.Array(Profile);
@@ -25,6 +26,7 @@ export const defaultProfiles = (): ReadonlyArray<Profile> =>
     name: p.name,
     instructions: p.instructions,
     context: '',
+    words: '',
   }));
 
 export interface ProfileStoreShape {
@@ -54,6 +56,7 @@ export class ProfileStore extends Context.Service<ProfileStore, ProfileStoreShap
                       name: p.name ?? '',
                       instructions: p.instructions ?? '',
                       context: p.context ?? '',
+                      words: p.words ?? '',
                     })),
             }),
           ),

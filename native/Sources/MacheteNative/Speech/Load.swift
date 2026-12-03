@@ -27,11 +27,12 @@ enum Load {
 
     @available(macOS 26.0, *)
     @MainActor static func soak(_ url: URL, locale: Locale, seconds: Int) async throws {
-        var commits = 0, failures = 0
+        var commits = 0, failures = 0, lead: Double = 0
         var streams: [AnalyzerStream] = []
         for name in ["Me", "Them"] {
             let s = AnalyzerStream(locale: locale, name: name)
-            s.onCommit = { _ in commits += 1 }
+            // How long before its commit each line began: what ordering by commit time got wrong.
+            s.onCommit = { _, at in commits += 1; lead += Date().timeIntervalSince1970 - at / 1000 }
             s.onPartial = { _ in }
             s.onFailure = { _ in failures += 1 }
             try await s.start()
@@ -62,7 +63,8 @@ enum Load {
         let stop = Date()
         for s in streams { await s.finish() }
         let took = String(format: "%.2f", Date().timeIntervalSince(stop))
-        note("finish took \(took)s footprint=\(footprint())MB commits=\(commits) failures=\(failures)")
+        let avgLead = String(format: "%.1f", commits > 0 ? lead / Double(commits) : 0)
+        note("finish took \(took)s footprint=\(footprint())MB commits=\(commits) failures=\(failures) began \(avgLead)s before commit")
     }
 
     private static func footprint() -> String {

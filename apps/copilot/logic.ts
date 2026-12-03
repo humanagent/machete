@@ -1,5 +1,6 @@
 // Pure rules of the assistant: prompt building, follow-mode silence, question detection.
 // No I/O, so everything here is unit tested directly.
+import { Option, Schema } from 'effect';
 import type { Speaker } from '../../core/domain';
 import type { Exchange, Profile, TranscriptLine } from './domain';
 import { Strings } from './strings';
@@ -101,6 +102,23 @@ export const recordedSeconds = (
   return Math.max(0, Math.floor(s.recordedBefore + current));
 };
 
+/** The recorded second at which audio heard at `at` (epoch ms) began. The transcript commits a line seconds after it
+ * started, so `now` would place it late, after what the other side said meanwhile. Audio from before the last resume,
+ * or while paused, has no place on this clock: it gets `now`'s second, as before. */
+export const offsetAt = (
+  s: { readonly isPaused: boolean; readonly listenStart: number | null; readonly recordedBefore: number },
+  at: number | undefined,
+  now: number,
+): number => {
+  const latest = recordedSeconds(s, now);
+  if (at === undefined || s.isPaused || s.listenStart == null || at < s.listenStart) return latest;
+  return Math.min(latest, Math.max(0, Math.floor(s.recordedBefore + (at - s.listenStart) / 1000)));
+};
+
+/** Lines in the order they were said: by when they began, ties kept in the order they came. */
+export const bySaid = <L extends Pick<TranscriptLine, 'offset'>>(lines: ReadonlyArray<L>): Array<L> =>
+  [...lines].sort((a, b) => a.offset - b.offset);
+
 /** Text of a transcript for the clipboard. */
 export const transcriptText = (lines: ReadonlyArray<TranscriptLine>): string =>
   lines.map((l) => `${clock(l.offset)} ${speakerLabel(l.speaker)}: ${l.text}`).join('\n');
@@ -149,4 +167,67 @@ export const durationLabel = (secs: number): string => {
   if (s < 60) return `${s}s`;
   const m = Math.round(s / 60);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+};
+
+// MARK: Spelling a saved transcript right
+
+/** A bot's names and terms: one per line (commas work too), each once. */
+export const termsOf = (words: string): Array<string> => [
+  ...new Set(
+    words
+      .split(/[\n,]/)
+      .map((w) => w.trim())
+      .filter((w) => w !== ''),
+  ),
+];
+
+/** Lines sent to the model at once. */
+export const CORRECTION_CHUNK = 150;
+
+/** What the model is given: the terms, and the lines numbered from `from`. */
+export const correctionText = (
+  terms: ReadonlyArray<string>,
+  lines: ReadonlyArray<Pick<TranscriptLine, 'speaker' | 'text'>>,
+  from: number,
+): string =>
+  `<terms>\n${terms.join('\n')}\n</terms>\n<transcript>\n${lines
+    .map((l, i) => `${from + i} ${speakerLabel(l.speaker)}: ${l.text}`)
+    .join('\n')}\n</transcript>`;
+
+const Corrections = Schema.Array(Schema.Struct({ n: Schema.Number, text: Schema.String }));
+export type Corrections = typeof Corrections.Type;
+
+/** The model's reply, parsed: a JSON list of { n, text }, maybe fenced. Anything else is no corrections. */
+export const parseCorrections = (raw: string): Corrections => {
+  const json = raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '');
+  return Schema.decodeUnknownOption(Schema.fromJsonString(Corrections))(json).pipe(
+    Option.getOrElse(() => []),
+  );
+};
+
+/** How much a corrected line may differ in length: a name respelled, not a sentence rewritten. */
+const fixesOnlyWords = (before: string, after: string): boolean =>
+  Math.abs(after.length - before.length) <= Math.max(16, before.length * 0.3);
+
+/** The lines with the corrections that fit applied; each changed line keeps what was heard. */
+export const applyCorrections = <L extends TranscriptLine>(
+  lines: ReadonlyArray<L>,
+  corrections: Corrections,
+): { readonly lines: Array<L>; readonly changed: number; readonly refused: Array<string> } => {
+  const byLine = new Map(corrections.map((c) => [c.n, c.text.trim()]));
+  const refused: Array<string> = [];
+  let changed = 0;
+  const out = lines.map((l, i) => {
+    const text = byLine.get(i);
+    if (text === undefined || text === '' || text === l.text) return l;
+    if (!fixesOnlyWords(l.text, text)) {
+      refused.push(`line ${i}: rewritten, not respelled`);
+      return l;
+    }
+    changed++;
+    return { ...l, text, heard: l.heard ?? l.text };
+  });
+  for (const n of byLine.keys())
+    if (!Number.isInteger(n) || n < 0 || n >= lines.length) refused.push(`line ${n}: no such line`);
+  return { lines: out, changed, refused };
 };

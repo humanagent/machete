@@ -7,7 +7,8 @@ import Speech
 @MainActor
 final class Transcriber {
     var onPartial: ((Speaker, String) -> Void)?
-    var onCommit: ((Speaker, String) -> Void)?
+    /// The text, and when its audio started (epoch ms) when the engine knows it.
+    var onCommit: ((Speaker, String, Double?) -> Void)?
     var onError: ((String) -> Void)?
     /// Microphone level 0…1, for the dictation pill's waveform.
     var onLevel: ((Float) -> Void)?
@@ -58,7 +59,7 @@ final class Transcriber {
         if #available(macOS 26.0, *) {
             if includeSystem {
                 let them = AnalyzerStream(locale: locale, name: "Them")
-                them.onCommit = { [weak self] t in self?.onCommit?(.them, t) }
+                them.onCommit = { [weak self] t, at in self?.onCommit?(.them, t, at) }
                 them.onPartial = { [weak self] t in self?.onPartial?(.them, t) }
                 them.onFailure = { [weak self] e in self?.onError?("Transcription of the other side stopped: \(e.localizedDescription)") }
                 them26 = them
@@ -74,7 +75,7 @@ final class Transcriber {
             }
             if micAllowed {
                 let me = AnalyzerStream(locale: locale, name: "Me")
-                me.onCommit = { [weak self] t in self?.onCommit?(.me, t) }
+                me.onCommit = { [weak self] t, at in self?.onCommit?(.me, t, at) }
                 me.onPartial = { [weak self] t in self?.onPartial?(.me, t) }
                 me.onFailure = { [weak self] e in self?.onError?("Transcription of your microphone stopped: \(e.localizedDescription)") }
                 me26 = me
@@ -147,7 +148,7 @@ final class Transcriber {
     private func makeStream(_ speaker: Speaker) -> SpeechStream {
         let s = SpeechStream(locale: locale, name: speaker.label)
         s.onPartial = { [weak self] t in self?.onPartial?(speaker, t) }
-        s.onCommit = { [weak self] t in self?.onCommit?(speaker, t) }
+        s.onCommit = { [weak self] t in self?.onCommit?(speaker, t, nil) }
         return s
     }
 

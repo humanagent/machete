@@ -548,6 +548,50 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
           }));
         }).pipe(Effect.catchCause((c) => Effect.logWarning(`sessions: left untitled (${Cause.pretty(c)})`)));
 
+      /** Respells the bot's names and terms the transcriber misheard, and saves it; what was heard stays in each
+       * line. Signed out or failing, the session stays as heard. */
+      const correctSession = (session: Session, terms: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const m = yield* get;
+          const chunks = Array.from(
+            { length: Math.ceil(session.lines.length / Logic.CORRECTION_CHUNK) },
+            (_, i) => i * Logic.CORRECTION_CHUNK,
+          );
+          const corrections = yield* Effect.forEach(chunks, (from) =>
+            chat
+              .ask({
+                model: m.model,
+                instructions: Strings.correctionInstructions,
+                text: Logic.correctionText(
+                  terms,
+                  session.lines.slice(from, from + Logic.CORRECTION_CHUNK),
+                  from,
+                ),
+                effort: 'low',
+                onText: () => Effect.void,
+              })
+              .pipe(Effect.map(Logic.parseCorrections)),
+          );
+          const r = Logic.applyCorrections(session.lines, corrections.flat());
+          for (const reason of r.refused) yield* Effect.logWarning(`sessions: correction refused, ${reason}`);
+          yield* Effect.logInfo(`sessions: ${r.changed} lines respelled`);
+          if (r.changed === 0) return session;
+          const corrected: Session = { ...session, lines: r.lines };
+          const stored = yield* sessionStore.get(session.id);
+          if (Option.isNone(stored)) return session;
+          const index = yield* sessionStore.save({ ...stored.value, lines: r.lines });
+          yield* update((s) => ({
+            ...s,
+            sessions: index,
+            session: s.session?.id === session.id ? { ...s.session, lines: r.lines } : s.session,
+          }));
+          return corrected;
+        }).pipe(
+          Effect.catchCause((c) =>
+            Effect.logWarning(`sessions: left as heard (${Cause.pretty(c)})`).pipe(Effect.as(session)),
+          ),
+        );
+
       /** Keeps what was just recorded as a session and opens it, if the user is still where stopping left them.
        * Nothing said, nothing kept. */
       const saveRecording = (id: string, navAtStop: number) =>
@@ -564,7 +608,8 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
             title: '',
             startedAt: r.startedAt,
             seconds: r.seconds,
-            lines: r.lines,
+            // Live, lines come as they're finished; kept, in the order they were said.
+            lines: Logic.bySaid(r.lines),
           };
           const index = yield* sessionStore.save(session).pipe(
             Effect.tapError((e) => Effect.logError(e.message)),
@@ -578,7 +623,8 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
             sessions: index.value,
             ...(stayed && !s.isListening ? { page: 'session' as const, session } : {}),
           }));
-          yield* nameSession(session);
+          const terms = Logic.termsOf(currentProfile(yield* get)?.words ?? '');
+          yield* nameSession(terms.length > 0 ? yield* correctSession(session, terms) : session);
         });
 
       const openSession = (id: string) =>
@@ -634,7 +680,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
         yield* FiberHandle.run(autoFiber, check);
       });
 
-      const onCommit = (speaker: Speaker, text: string) =>
+      const onCommit = (speaker: Speaker, text: string, at: number | undefined) =>
         Effect.gen(function* () {
           const now = Date.now();
           const m = yield* get;
@@ -646,7 +692,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
             text,
             // Words that land after stopping belong at its end, not at 0:00.
             offset: m.isListening
-              ? Logic.recordedSeconds(m, now)
+              ? Logic.offsetAt(m, at, now)
               : (late?.seconds ?? (yield* Ref.get(lastSeconds))),
           };
           yield* update((s) => ({ ...s, lines: [...s.lines, line].slice(-MAX_LINES) }));
@@ -671,7 +717,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
                 event.speaker === 'me' ? { ...s, partialMe: event.text } : { ...s, partialThem: event.text },
               );
             case 'commit':
-              return onCommit(event.speaker, event.text);
+              return onCommit(event.speaker, event.text, event.at);
             case 'error':
               return update((s) => ({ ...s, errorText: event.message }));
             case 'exit':
@@ -770,7 +816,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
         const id = newProfileID();
         yield* editProfiles((list) => [
           ...list,
-          { id, name: 'New bot', instructions: Strings.newBotInstructions, context: '' },
+          { id, name: 'New bot', instructions: Strings.newBotInstructions, context: '', words: '' },
         ]);
         return id;
       });
@@ -793,6 +839,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
                   name: fields.name ?? p.name,
                   instructions: fields.instructions ?? p.instructions,
                   context: fields.context ?? p.context,
+                  words: fields.words ?? p.words,
                 }
               : p,
           ),

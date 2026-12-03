@@ -8,6 +8,8 @@ export const TranscriptLine = Schema.Struct({
   text: Schema.String,
   /** Seconds since the recording started. */
   offset: Schema.Number,
+  /** What the transcriber heard, when the line was corrected afterwards (names it got wrong). */
+  heard: Schema.optional(Schema.String),
 });
 export type TranscriptLine = typeof TranscriptLine.Type;
 
@@ -49,6 +51,8 @@ export const Profile = Schema.Struct({
   name: Schema.String,
   instructions: Schema.String,
   context: Schema.String,
+  /** Names and terms the conversations use, one per line: a saved recording gets them spelled right. */
+  words: Schema.String,
 });
 export type Profile = typeof Profile.Type;
 
@@ -56,6 +60,7 @@ export const ProfileFields = Schema.Struct({
   name: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
+  words: Schema.optional(Schema.String),
 });
 export type ProfileFields = typeof ProfileFields.Type;
 

@@ -29,6 +29,7 @@ const fields: Readonly<Record<BotField, HTMLInputElement | HTMLTextAreaElement>>
   name: byId<HTMLInputElement>('name'),
   instructions: byId<HTMLTextAreaElement>('instructions'),
   context: byId<HTMLTextAreaElement>('context'),
+  words: byId<HTMLTextAreaElement>('words'),
 };
 const FIELDS = Object.keys(fields) as ReadonlyArray<BotField>;
 const NOTE = 'Drop PDF, Word, text or Markdown files here.';

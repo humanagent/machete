@@ -233,10 +233,11 @@ const renderExchanges = (s: CopilotState) => {
   });
 };
 
-const transcriptRow = (time: string, speaker: 'me' | 'them', text: string, final: boolean) =>
+/** `heard`: what the transcriber wrote before the line was respelled, shown on hover. */
+const transcriptRow = (time: string, speaker: 'me' | 'them', text: string, final: boolean, heard?: string) =>
   `<div class="trow${final ? '' : ' partial'}"><time>${escapeHTML(time)}</time><div><div class="who">${
     speaker === 'me' ? 'ME' : 'THEM'
-  }</div><div class="txt">${escapeHTML(text)}</div></div></div>`;
+  }</div><div class="txt"${heard === undefined ? '' : ` title="${escapeHTML(`Heard: ${heard}`)}"`}>${escapeHTML(text)}</div></div></div>`;
 
 const UNTITLED = 'Untitled session';
 
@@ -280,7 +281,7 @@ const renderSession = (x: Session | null) => {
   html +=
     '<div class="transcript"><div class="thead"><span class="label">TRANSCRIPT</span><span class="spacer"></span>' +
     '<button class="tcopy" id="scopy" type="button"><i class="i-copy"></i>Copy Transcript</button></div>';
-  for (const l of x.lines) html += transcriptRow(clock(l.offset), l.speaker, l.text, true);
+  for (const l of x.lines) html += transcriptRow(clock(l.offset), l.speaker, l.text, true, l.heard);
   el.sessionview.innerHTML = `${html}</div>`;
 };
 

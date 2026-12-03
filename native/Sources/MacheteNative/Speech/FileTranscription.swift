@@ -9,7 +9,7 @@ enum FileTranscription {
         let file = try AVAudioFile(forReading: url)
         let stream = AnalyzerStream(locale: locale, name: "File", live: false)
         let parts = Parts()
-        stream.onCommit = { parts.items.append($0) }
+        stream.onCommit = { text, _ in parts.items.append(text) }
         stream.onPartial = { if !$0.isEmpty { parts.partial = $0 } }
         try await stream.start()
         let chunk: AVAudioFrameCount = 4096

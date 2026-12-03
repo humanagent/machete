@@ -26,17 +26,21 @@ test('reads older files with missing fields, and keeps the bots you have', async
       ),
   );
   expect(profiles).toEqual([
-    { id: 'A', name: 'SD', instructions: 'Yours', context: '' },
-    { id: 'B', name: '', instructions: '', context: '' },
+    { id: 'A', name: 'SD', instructions: 'Yours', context: '', words: '' },
+    { id: 'B', name: '', instructions: '', context: '', words: '' },
   ]);
 });
 
 test('save writes the shared format', async () => {
   const saved = await runInTempDir(layer, (dir) =>
     Effect.service(ProfileStore).pipe(
-      Effect.flatMap((s) => s.save([{ id: 'X', name: 'Mine', instructions: 'Be brief.', context: 'cv' }])),
+      Effect.flatMap((s) =>
+        s.save([{ id: 'X', name: 'Mine', instructions: 'Be brief.', context: 'cv', words: 'Akash' }]),
+      ),
       Effect.andThen(Effect.promise(() => readFile(join(dir, 'profiles.json'), 'utf8'))),
     ),
   );
-  expect(JSON.parse(saved)).toEqual([{ id: 'X', name: 'Mine', instructions: 'Be brief.', context: 'cv' }]);
+  expect(JSON.parse(saved)).toEqual([
+    { id: 'X', name: 'Mine', instructions: 'Be brief.', context: 'cv', words: 'Akash' },
+  ]);
 });

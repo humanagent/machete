@@ -3,10 +3,12 @@ import Foundation
 import Speech
 
 /// Continuous on-device transcription with macOS 26 SpeechAnalyzer + SpeechTranscriber.
-/// Live (volatile) words go to onPartial; finalized segments go to onCommit.
+/// Live (volatile) words go to onPartial; finalized segments go to onCommit, with the wall-clock time (epoch ms) at
+/// which the segment's audio started: a segment is final seconds after it began, and the other side may have spoken
+/// in between.
 @available(macOS 26.0, *)
 final class AnalyzerStream: @unchecked Sendable {
-    var onCommit: (@MainActor (String) -> Void)?
+    var onCommit: (@MainActor (String, Double) -> Void)?
     var onPartial: (@MainActor (String) -> Void)?
     /// The analyzer gave up by itself: no more audio is taken.
     var onFailure: (@MainActor (Error) -> Void)?
@@ -14,6 +16,8 @@ final class AnalyzerStream: @unchecked Sendable {
     private let locale: Locale
     private let name: String
     private let lock = NSLock()
+    /// Audio seconds fed to the analyzer, and when each buffer arrived: maps the analyzer's time back to the clock.
+    private let clock = AudioClock()
     private var builder: AsyncStream<AnalyzerInput>.Continuation?
     private var targetFormat: AVAudioFormat?
     private var paused = false
@@ -76,6 +80,7 @@ final class AnalyzerStream: @unchecked Sendable {
         }
 
         let name = self.name
+        let clock = self.clock
         resultsTask = Task { [weak self] in
             do {
                 for try await result in transcriber.results {
@@ -92,8 +97,9 @@ final class AnalyzerStream: @unchecked Sendable {
                     }
                     if let cb = self?.onPartial { await cb("") }
                     guard !text.isEmpty else { continue }
-                    Log.write("[\(name)] final segment (\(text.split(separator: " ").count) words)")
-                    if let cb = self?.onCommit { await cb(text) }
+                    let start = result.range.start.isNumeric ? result.range.start.seconds : clock.seconds
+                    Log.write("[\(name)] final segment (\(text.split(separator: " ").count) words) at \(String(format: "%.1f", start))s")
+                    if let cb = self?.onCommit { await cb(text, clock.wallMs(at: start)) }
                 }
             } catch {
                 Log.write("[\(name)] results error: \(error)")
@@ -167,6 +173,7 @@ final class AnalyzerStream: @unchecked Sendable {
 
         guard let fmt, buf.format != fmt else {
             try? debugFile?.write(from: buf)
+            clock.fed(buf)
             b.yield(AnalyzerInput(buffer: buf))
             return
         }
@@ -188,7 +195,51 @@ final class AnalyzerStream: @unchecked Sendable {
         if let err { Log.write("[\(name)] convert error: \(err)") }
         if err == nil, out.frameLength > 0 {
             try? debugFile?.write(from: out)
+            clock.fed(out)
             b.yield(AnalyzerInput(buffer: out))
         }
+    }
+}
+
+/// Each buffer given to the analyzer: at which second of its audio it starts, and when it arrived. The analyzer's
+/// times count only audio it was given (pauses and gaps don't), so the clock is looked up, not computed.
+final class AudioClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var marks: [(seconds: Double, wallMs: Double)] = []
+    private var total: Double = 0
+    /// Marks this far behind the newest are dropped: no segment is that long.
+    private static let keep: Double = 600
+    private let now: () -> Double
+
+    init(now: @escaping () -> Double = { Date().timeIntervalSince1970 * 1000 }) { self.now = now }
+
+    var seconds: Double { lock.lock(); defer { lock.unlock() }; return total }
+
+    func fed(_ buf: AVAudioPCMBuffer) {
+        fed(seconds: Double(buf.frameLength) / max(buf.format.sampleRate, 1))
+    }
+
+    /// A buffer of `seconds` arrived now. Live buffers arrive as soon as they're captured, so "now" is its end.
+    func fed(seconds length: Double) {
+        let t = now()
+        lock.lock(); defer { lock.unlock() }
+        marks.append((total, t - length * 1000))
+        total += length
+        if let first = marks.first, total - first.seconds > Self.keep * 2 {
+            marks.removeAll { total - $0.seconds > Self.keep }
+        }
+    }
+
+    /// The wall-clock time of the audio at `seconds`; past the ends, the nearest mark.
+    func wallMs(at seconds: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        guard !marks.isEmpty else { return now() }
+        var lo = 0, hi = marks.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if marks[mid].seconds <= seconds { lo = mid } else { hi = mid - 1 }
+        }
+        let m = marks[lo]
+        return m.wallMs + max(0, seconds - m.seconds) * 1000
     }
 }

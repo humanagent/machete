@@ -5,6 +5,7 @@ import { Effect, Layer, Ref, Stream } from 'effect';
 import { ChatGptError } from '../../../core/errors';
 import {
   AppState,
+  botsState,
   copilotState,
   MAX_EXCHANGES,
   MAX_LINES,
@@ -207,6 +208,72 @@ describe('listening, auto-answer and Follow', () => {
     );
     expect(s.exchanges).toEqual([]);
     expect(s.lines.length).toBe(2);
+  });
+
+  test('a kept session is in the order things were said, not the order lines finished', async () => {
+    const lines = await harness(({ app, helper }) =>
+      Effect.gen(function* () {
+        yield* app.setAutoAnswer(false);
+        yield* app.toggleListening;
+        const start = copilotState(yield* app.model).listenStart ?? 0;
+        yield* Effect.sleep('1100 millis');
+        // My short "Yeah." finishes first; their long line had begun a second earlier.
+        yield* helper.emit({ type: 'commit', speaker: 'me', text: 'Yeah.', at: start + 1_050 });
+        yield* helper.emit({ type: 'commit', speaker: 'them', text: 'A long explanation.', at: start });
+        yield* waitFor(app, (x) => x.lines.length === 2);
+        yield* app.toggleListening;
+        const opened = yield* waitFor(app, (x) => x.page === 'session');
+        return opened.session?.lines ?? [];
+      }),
+    );
+    expect(lines.map((l) => [l.offset, l.text])).toEqual([
+      [0, 'A long explanation.'],
+      [1, 'Yeah.'],
+    ]);
+  });
+
+  test("a kept session gets the bot's names spelled right, keeping what was heard; a bad reply changes nothing", async () => {
+    const result = await harness(({ app, answerer, helper, asks }) =>
+      Effect.gen(function* () {
+        const bot = botsState(yield* app.model).selectedProfileID;
+        yield* app.updateProfile(bot, { words: 'Home Node\nAnsible' });
+        yield* Ref.set(answerer, (request) =>
+          streaming(
+            request.instructions === Strings.correctionInstructions
+              ? '```json\n[{"n": 0, "text": "Home Node is managed."}, {"n": 1, "text": "A whole new sentence nobody ever said in this call."}]\n```'
+              : 'Akash Call',
+          )(request),
+        );
+        yield* app.setAutoAnswer(false);
+        yield* app.toggleListening;
+        yield* helper.emit({ type: 'commit', speaker: 'them', text: 'Home note is managed.' });
+        yield* helper.emit({ type: 'commit', speaker: 'me', text: 'Okay.' });
+        yield* waitFor(app, (x) => x.lines.length === 2);
+        yield* app.toggleListening;
+        const fixed = yield* waitFor(app, (x) => x.session?.title === 'Akash Call');
+        const correction = asks.find((a) => a.instructions === Strings.correctionInstructions);
+        const title = asks.find((a) => a.instructions === Strings.sessionTitleInstructions);
+
+        // Without names and terms, no correction is asked for.
+        yield* app.updateProfile(bot, { words: '' });
+        const before = asks.length;
+        yield* app.toggleListening;
+        yield* helper.emit({ type: 'commit', speaker: 'them', text: 'Home note.' });
+        yield* waitFor(app, (x) => x.lines.length === 3);
+        yield* app.toggleListening;
+        yield* waitFor(app, (x) => x.sessions.length === 2 && x.sessions.every((s) => s.title !== ''));
+        const later = asks.slice(before).map((a) => a.instructions);
+        return { fixed, correction, title, later };
+      }),
+    );
+    expect(result.fixed.session?.lines.map((l) => [l.text, l.heard])).toEqual([
+      ['Home Node is managed.', 'Home note is managed.'],
+      ['Okay.', undefined],
+    ]);
+    expect(result.correction?.text).toContain('<terms>\nHome Node\nAnsible\n</terms>');
+    // The title is asked from the corrected text.
+    expect(result.title?.text).toContain('Them: Home Node is managed.');
+    expect(result.later).toEqual([Strings.sessionTitleInstructions]);
   });
 
   test('stopping keeps the recording as a session, opens it and names it; the helper dying stops with an explanation', async () => {

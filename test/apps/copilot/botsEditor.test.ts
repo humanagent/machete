@@ -5,8 +5,8 @@ import type { BotsRequest } from '../../../apps/copilot/ipc';
 /** A main process with two bots, and an editor of them. */
 const setup = async () => {
   let bots = [
-    { id: 'a', name: 'General', instructions: 'Be brief.', context: '' },
-    { id: 'b', name: 'Coding', instructions: 'Restate it.', context: '' },
+    { id: 'a', name: 'General', instructions: 'Be brief.', context: '', words: '' },
+    { id: 'b', name: 'Coding', instructions: 'Restate it.', context: '', words: '' },
   ];
   let selected = 'a';
   const asked: Array<BotsRequest> = [];
@@ -17,7 +17,7 @@ const setup = async () => {
       case 'Get':
         return { profiles: bots, selectedProfileID: selected };
       case 'Add':
-        bots = [...bots, { id: 'n', name: 'New', instructions: '', context: '' }];
+        bots = [...bots, { id: 'n', name: 'New', instructions: '', context: '', words: '' }];
         return 'n';
       case 'Remove':
         bots = bots.filter((p) => p.id !== r.id);
@@ -92,7 +92,7 @@ describe('editing bots', () => {
     );
     const first = editor.refresh();
     const second = editor.refresh();
-    const bot = (id: string) => ({ id, name: id, instructions: '', context: '' });
+    const bot = (id: string) => ({ id, name: id, instructions: '', context: '', words: '' });
     answer[1]!({ profiles: [bot('new')], selectedProfileID: 'new' });
     answer[0]!({ profiles: [bot('old')], selectedProfileID: 'old' });
     await Promise.all([first, second]);
@@ -181,7 +181,7 @@ describe('editing bots', () => {
         (raw as BotsRequest)._tag === 'Update'
           ? new Promise<void>((r) => void (saved = r))
           : Promise.resolve({
-              profiles: [{ id: 'a', name: 'Old', instructions: '', context: '' }],
+              profiles: [{ id: 'a', name: 'Old', instructions: '', context: '', words: '' }],
               selectedProfileID: 'a',
             }),
       () => {},
@@ -201,7 +201,7 @@ describe('editing bots', () => {
         (raw as BotsRequest)._tag === 'Update'
           ? Promise.reject(new Error('disk'))
           : Promise.resolve({
-              profiles: [{ id: 'a', name: 'Saved', instructions: '', context: '' }],
+              profiles: [{ id: 'a', name: 'Saved', instructions: '', context: '', words: '' }],
               selectedProfileID: 'a',
             }),
       () => {},

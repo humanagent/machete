@@ -47,7 +47,13 @@ export const copilot = defineApp({
         ['0.8', 'Solid'],
       ],
     },
-    { name: 'bots', title: 'Bots', kind: 'action', button: 'Open' },
+    {
+      name: 'context',
+      title: 'Context',
+      hint: 'What Copilot should know in your meetings.',
+      kind: 'action',
+      button: 'Open',
+    },
   ],
-  windows: { copilot: 'renderer/copilot', bots: 'renderer/bots' },
+  windows: { copilot: 'renderer/copilot', context: 'renderer/context' },
 });

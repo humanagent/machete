@@ -26,8 +26,8 @@ describe('looksLikeQuestion', () => {
   ])('%p → %p', (text, expected) => expect(L.looksLikeQuestion(text)).toBe(expected));
 });
 
-test('systemPrompt = bot instructions + base rules', () => {
-  expect(L.systemPrompt({ instructions: 'You are X.' })).toBe(`You are X.\n\n${Strings.baseRules}`);
+test('systemPrompt = instructions + base rules', () => {
+  expect(L.systemPrompt()).toBe(`${Strings.instructions}\n\n${Strings.baseRules}`);
 });
 
 describe('buildPrompt', () => {
@@ -53,7 +53,7 @@ describe('buildPrompt', () => {
       ],
     });
     expect(out).toBe(
-      'Context about me / this session:\n<context>\nMy notes\n</context>\n\n' +
+      'Context about me / this meeting:\n<context>\nMy notes\n</context>\n\n' +
         'Attached is a screenshot of my screen right now.\n' +
         'Live transcript of the current conversation ("Me" = my microphone, "Them" = the other people / computer audio):\n' +
         '<transcript>\nThem: Hi\nMe: Hello\nThem: So tell\nMe: Sure\n</transcript>\n\n' +
@@ -78,11 +78,8 @@ describe('buildPrompt', () => {
   });
 });
 
-test('default bots', () => {
-  expect(Strings.defaultProfiles.map((p) => p.name)).toEqual(['General', 'Sales']);
-  expect(
-    Strings.defaultProfiles[0]?.instructions.startsWith('You are Machete, a real-time assistant on my Mac.'),
-  ).toBe(true);
+test('instructions and presets', () => {
+  expect(Strings.instructions.startsWith('You are Machete, a real-time assistant on my Mac.')).toBe(true);
   expect(Strings.presets.whatToSay.label).toBe('What should I say?');
 });
 
@@ -202,14 +199,9 @@ describe('spelling a saved transcript right', () => {
     line('c', 'It is an answerable playbook.'),
   ];
 
-  test('termsOf: one per line or comma, trimmed, once', () => {
-    expect(L.termsOf(' Akash\nHome Node, Cheng\n\nAkash ')).toEqual(['Akash', 'Home Node', 'Cheng']);
-    expect(L.termsOf('')).toEqual([]);
-  });
-
   test('correctionText numbers the lines from where the chunk starts', () => {
-    expect(L.correctionText(['Ansible'], [lines[2]!], 2)).toBe(
-      '<terms>\nAnsible\n</terms>\n<transcript>\n2 Them: It is an answerable playbook.\n</transcript>',
+    expect(L.correctionText('  # Notes\n- Ansible\n', [lines[2]!], 2)).toBe(
+      '<context>\n# Notes\n- Ansible\n</context>\n<transcript>\n2 Them: It is an answerable playbook.\n</transcript>',
     );
   });
 

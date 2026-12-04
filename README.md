@@ -19,7 +19,7 @@ There's no download: your coding agent builds it on your Mac ([Install with an a
 ## Features
 
 - **Plain-text answers**: short, direct text you can read at a glance, with code rendered as a code block when needed.
-- **Bots**: switchable profiles (General, Sales, and the ones you make), each with an editable system prompt and context. Drop notes or documents (PDF, Word, TXT, Markdown) into a bot's context.
+- **Context**: one text area (the grid button) where you paste whatever Copilot should know in your meetings, Markdown or plain text. It goes with every question, and the names in it get spelled right in saved recordings.
 - **Follow mode**: watches the screen and the conversation and only speaks up when you make a mistake, without reopening a hidden panel.
 - **Recording**: on-device transcription of your mic ("Me") and system audio ("Them"); the transcript is sent as context with every question. Each recording is saved as its own session, named automatically; open any of them from Sessions to read the full transcript. Optional auto-answer when the other side asks a question.
 - **Uses your ChatGPT subscription**: Sign in with ChatGPT (OAuth with PKCE, loopback redirect), streaming Responses API requests billed to your Plus/Pro plan. Copilot and Rewrite need it; Dictation works without it, and with it the text is cleaned up. The rest never asks.
@@ -106,7 +106,7 @@ A real release is signed with a **Developer ID Application** certificate and **n
 ```
 apps/          one folder per mini app (see CONTRIBUTING.md): its manifest (app.ts), services, Electron side, preloads
                and renderers. index.ts lists the manifests, main.ts what they do
-  copilot/       the Copilot panel and the Bots window: AppState (asks, Follow, auto-answer), ProfileStore, ContextFiles,
+  copilot/       the Copilot panel and the Context window: AppState (asks, Follow, auto-answer), ContextStore,
                  domain.ts / ipc.ts / logic.ts / strings.ts / markdown.ts
   dictation/     Dictation (speak → typed into the focused app) and its pill
   rewrite/       presets.ts (the instructions), Rewrite (read, ask, replace), the panel
@@ -129,7 +129,7 @@ scripts/       build.ts (Bun.build; the windows come from the manifests), new-ap
 test/          bun test: core/, apps/<id>/, every app's manifest, the generator, the real helper and the bundle
 ```
 
-Data lives in `~/Library/Application Support/Machete/` (`profiles.json`, `siwc.json`, `settings.json`, `clipboard.json`, `snippets.json`, `calculator.json`, recorded sessions in `sessions/`; Chromium's data in `electron/`). Logs go to `~/Library/Logs/Machete.log` (diagnostics only, never audio or transcript text).
+Data lives in `~/Library/Application Support/Machete/` (`context.md`, `siwc.json`, `settings.json`, `clipboard.json`, `snippets.json`, `calculator.json`, recorded sessions in `sessions/`; Chromium's data in `electron/`). Logs go to `~/Library/Logs/Machete.log` (diagnostics only, never audio or transcript text).
 
 ## Windows (next)
 

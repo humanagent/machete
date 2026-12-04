@@ -3,9 +3,9 @@ import { Effect } from 'effect';
 import { runApp } from '../../../core/electron/Apps';
 import { Languages } from '../../../core/domain';
 import { copilot } from '../app';
-import { AppState, currentProfile } from '../services/AppState';
+import { AppState } from '../services/AppState';
 import { CopilotWindow } from './CopilotWindow';
-import { BotsWindow } from './BotsWindow';
+import { ContextWindow } from './ContextWindow';
 
 const PANEL = ['0.35', '0.55', '0.8'] as const;
 
@@ -14,7 +14,7 @@ export const CopilotApp = runApp(
   Effect.gen(function* () {
     const app = yield* AppState;
     const window = yield* CopilotWindow;
-    const bots = yield* BotsWindow;
+    const contextWindow = yield* ContextWindow;
     const { changes } = app;
     return {
       shortcuts: {
@@ -67,9 +67,11 @@ export const CopilotApp = runApp(
           },
           changes,
         },
-        bots: {
-          get: Effect.map(app.model, (m) => ({ hint: `In use: ${currentProfile(m)?.name ?? 'none'}.` })),
-          run: bots.toggle,
+        context: {
+          get: Effect.map(app.model, (m) => ({
+            hint: m.context.trim() === '' ? 'Empty.' : 'Sent with every question.',
+          })),
+          run: contextWindow.toggle,
           changes,
         },
       },

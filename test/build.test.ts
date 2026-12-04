@@ -15,7 +15,7 @@ beforeAll(async () => {
 test('main process and preloads are CommonJS with electron left external', async () => {
   const main = await readFile(join(out, 'main/main.js'), 'utf8');
   expect(main).toContain('require("electron")');
-  for (const name of ['copilot', 'bots', 'dictation', 'settings']) {
+  for (const name of ['copilot', 'context', 'dictation', 'settings']) {
     const preload = await readFile(join(out, `preload/${name}.js`), 'utf8');
     expect(preload).toContain('require("electron")');
     expect(preload).toContain('exposeInMainWorld');
@@ -25,7 +25,7 @@ test('main process and preloads are CommonJS with electron left external', async
 });
 
 test('each window has its page, styles and an IIFE bundle', async () => {
-  for (const name of ['copilot', 'bots', 'dictation', 'settings']) {
+  for (const name of ['copilot', 'context', 'dictation', 'settings']) {
     const html = await readFile(join(out, `renderer/${name}/index.html`), 'utf8');
     expect(html).toContain('<script src="main.js"></script>');
     const bundle = await readFile(join(out, `renderer/${name}/main.js`), 'utf8');

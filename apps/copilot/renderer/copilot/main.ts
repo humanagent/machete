@@ -33,7 +33,7 @@ const el = {
   input: byId<HTMLInputElement>('input'),
   follow: byId<HTMLButtonElement>('follow'),
   followIcon: byId('followIcon'),
-  bots: byId<HTMLButtonElement>('bots'),
+  context: byId<HTMLButtonElement>('context'),
   record: byId<HTMLButtonElement>('record'),
   stop: byId<HTMLButtonElement>('stop'),
   bodywrap: byId('bodywrap'),
@@ -169,7 +169,7 @@ const renderBar = (s: CopilotState) => {
   el.follow.classList.toggle('busy', s.followBusy);
   el.followIcon.className = s.followMode ? 'i-binoculars-fill' : 'i-binoculars';
   el.follow.title = s.followMode ? 'Follow is on (click to stop)' : 'Follow: flag my mistakes automatically';
-  el.bots.title = `Bot: ${s.currentProfileName}`;
+  el.context.title = s.hasContext ? 'Context (in use)' : 'Context: paste what Copilot should know';
   el.record.hidden = s.isListening;
   el.stop.hidden = !s.isListening;
 };
@@ -373,10 +373,7 @@ const bindInput = Effect.sync(() => {
     if (lines && event.target instanceof Element && event.target.closest('#scopy'))
       send({ _tag: 'Copy', text: transcriptText(lines) });
   });
-  el.bots.addEventListener('click', () => {
-    const r = el.bots.getBoundingClientRect();
-    send({ _tag: 'BotsMenu', x: r.left, y: r.bottom + 4 });
-  });
+  el.context.addEventListener('click', () => send({ _tag: 'OpenContext' }));
 
   // Bottom-edge grip: drag to make the panel shorter or taller (it never moves the window).
   el.grip.addEventListener('pointerdown', (event) => {

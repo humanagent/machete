@@ -46,12 +46,12 @@ describe('Settings', () => {
   test('update persists to disk', async () => {
     const saved = await run((s, dir) =>
       s
-        .update({ autoAnswer: false, profileID: 'ABC' })
+        .update({ autoAnswer: false, language: 'es-419' })
         .pipe(Effect.andThen(Effect.promise(() => readFile(join(dir, 'settings.json'), 'utf8')))),
     );
     expect(JSON.parse(saved)).toMatchObject({
       autoAnswer: false,
-      profileID: 'ABC',
+      language: 'es-419',
       model: defaultSettings.model,
     });
   });

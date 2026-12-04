@@ -2,7 +2,7 @@
 // No I/O, so everything here is unit tested directly.
 import { Option, Schema } from 'effect';
 import type { Speaker } from '../../core/domain';
-import type { Exchange, Profile, TranscriptLine } from './domain';
+import type { Exchange, TranscriptLine } from './domain';
 import { Strings } from './strings';
 
 export const speakerLabel = (s: Speaker): 'Me' | 'Them' => (s === 'me' ? 'Me' : 'Them');
@@ -34,9 +34,8 @@ export const looksLikeQuestion = (text: string): boolean => {
   return Strings.questionStarters.some((starter) => last.startsWith(starter));
 };
 
-/** Instructions sent with every request: the bot's prompt plus the shared rules. */
-export const systemPrompt = (profile: Pick<Profile, 'instructions'>): string =>
-  `${profile.instructions}\n\n${Strings.baseRules}`;
+/** Instructions sent with every request. */
+export const systemPrompt = (): string => `${Strings.instructions}\n\n${Strings.baseRules}`;
 
 export interface PromptInput {
   readonly lines?: ReadonlyArray<Pick<TranscriptLine, 'speaker' | 'text'>>;
@@ -62,7 +61,7 @@ export const buildPrompt = (question: string, input: PromptInput = {}): string =
   });
   const ctx = context.trim();
 
-  const c = ctx === '' ? '' : `Context about me / this session:\n<context>\n${ctx}\n</context>\n`;
+  const c = ctx === '' ? '' : `Context about me / this meeting:\n<context>\n${ctx}\n</context>\n`;
   const t =
     transcript.length === 0
       ? ''
@@ -171,26 +170,16 @@ export const durationLabel = (secs: number): string => {
 
 // MARK: Spelling a saved transcript right
 
-/** A bot's names and terms: one per line (commas work too), each once. */
-export const termsOf = (words: string): Array<string> => [
-  ...new Set(
-    words
-      .split(/[\n,]/)
-      .map((w) => w.trim())
-      .filter((w) => w !== ''),
-  ),
-];
-
 /** Lines sent to the model at once. */
 export const CORRECTION_CHUNK = 150;
 
-/** What the model is given: the terms, and the lines numbered from `from`. */
+/** What the model is given: the context, and the lines numbered from `from`. */
 export const correctionText = (
-  terms: ReadonlyArray<string>,
+  context: string,
   lines: ReadonlyArray<Pick<TranscriptLine, 'speaker' | 'text'>>,
   from: number,
 ): string =>
-  `<terms>\n${terms.join('\n')}\n</terms>\n<transcript>\n${lines
+  `<context>\n${context.trim()}\n</context>\n<transcript>\n${lines
     .map((l, i) => `${from + i} ${speakerLabel(l.speaker)}: ${l.text}`)
     .join('\n')}\n</transcript>`;
 

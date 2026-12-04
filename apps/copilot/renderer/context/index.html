@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'"
+    />
+    <link rel="stylesheet" href="../machete.css" />
+    <style>
+      .column {
+        height: 100%;
+      }
+      .bar {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding-left: 14px;
+      }
+      .bar .title {
+        flex: 1;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .round {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: 17px;
+        font-size: 16px;
+      }
+      /* The panel moves from its margins, its title and its foot. */
+      .column,
+      .bar,
+      .foot {
+        -webkit-app-region: drag;
+      }
+      .field,
+      .ghost,
+      .btn {
+        -webkit-app-region: no-drag;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <div class="column">
+        <div class="bar">
+          <span class="title">Context</span>
+          <button id="close" class="btn round" title="Close (esc)" aria-label="Close">✕</button>
+        </div>
+        <textarea
+          id="context"
+          class="field mono"
+          spellcheck="false"
+          aria-label="Context"
+          placeholder="Paste anything Copilot should know in the meeting: who you are, who you're meeting, notes, the job description, names and terms. Markdown is fine."
+        ></textarea>
+        <footer class="foot">
+          <span id="note">Sent with every question. Names in it get spelled right in saved recordings.</span>
+          <button id="ghost" class="ghost" type="button"></button>
+        </footer>
+      </div>
+    </div>
+    <script src="main.js"></script>
+  </body>
+</html>

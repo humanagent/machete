@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Effect, Layer, Ref, Stream } from 'effect';
 import { ChatGptError } from '../../../core/errors';
 import {
   AppState,
-  botsState,
   copilotState,
   MAX_EXCHANGES,
   MAX_LINES,
@@ -14,8 +13,7 @@ import {
 } from '../../../apps/copilot/services/AppState';
 import { Auth } from '../../../core/services/Auth';
 import { type AskRequest, ChatGpt } from '../../../core/services/ChatGpt';
-import { ContextFiles } from '../../../apps/copilot/services/ContextFiles';
-import { ProfileStore } from '../../../apps/copilot/services/ProfileStore';
+import { ContextStore } from '../../../apps/copilot/services/ContextStore';
 import { SessionStore } from '../../../apps/copilot/services/SessionStore';
 import { Settings } from '../../../core/services/Settings';
 import { Strings } from '../../../apps/copilot/strings';
@@ -70,9 +68,8 @@ const harness = <A, E>(
           accessToken: Effect.succeed('tok'),
         });
         const layer = AppState.layer.pipe(
-          Layer.provide(ContextFiles.layer),
           Layer.provide(
-            Layer.mergeAll(chat, auth, helper.layer, Settings.layer, ProfileStore.layer, SessionStore.layer),
+            Layer.mergeAll(chat, auth, helper.layer, Settings.layer, ContextStore.layer, SessionStore.layer),
           ),
           Layer.provide(filesAt(dir)),
         );
@@ -232,11 +229,10 @@ describe('listening, auto-answer and Follow', () => {
     ]);
   });
 
-  test("a kept session gets the bot's names spelled right, keeping what was heard; a bad reply changes nothing", async () => {
+  test("a kept session gets the context's names spelled right, keeping what was heard; a bad reply changes nothing", async () => {
     const result = await harness(({ app, answerer, helper, asks }) =>
       Effect.gen(function* () {
-        const bot = botsState(yield* app.model).selectedProfileID;
-        yield* app.updateProfile(bot, { words: 'Home Node\nAnsible' });
+        yield* app.setContext('# Call\n- Home Node\n- Ansible');
         yield* Ref.set(answerer, (request) =>
           streaming(
             request.instructions === Strings.correctionInstructions
@@ -254,8 +250,8 @@ describe('listening, auto-answer and Follow', () => {
         const correction = asks.find((a) => a.instructions === Strings.correctionInstructions);
         const title = asks.find((a) => a.instructions === Strings.sessionTitleInstructions);
 
-        // Without names and terms, no correction is asked for.
-        yield* app.updateProfile(bot, { words: '' });
+        // Without context, no correction is asked for.
+        yield* app.setContext('');
         const before = asks.length;
         yield* app.toggleListening;
         yield* helper.emit({ type: 'commit', speaker: 'them', text: 'Home note.' });
@@ -270,7 +266,7 @@ describe('listening, auto-answer and Follow', () => {
       ['Home Node is managed.', 'Home note is managed.'],
       ['Okay.', undefined],
     ]);
-    expect(result.correction?.text).toContain('<terms>\nHome Node\nAnsible\n</terms>');
+    expect(result.correction?.text).toContain('<context>\n# Call\n- Home Node\n- Ansible\n</context>');
     // The title is asked from the corrected text.
     expect(result.title?.text).toContain('Them: Home Node is managed.');
     expect(result.later).toEqual([Strings.sessionTitleInstructions]);
@@ -534,39 +530,31 @@ describe('panel', () => {
   });
 });
 
-describe('bots', () => {
-  test('add, edit, select, delete; the last bot cannot be deleted', async () => {
-    const result = await harness(({ app }) =>
-      Effect.gen(function* () {
-        const id = yield* app.addProfile;
-        yield* app.updateProfile(id, { name: 'Mine', context: 'cv' });
-        yield* app.selectProfile(id);
-        const selected = copilotState(yield* app.model).currentProfileName;
-        yield* app.deleteProfile(id);
-        const afterDelete = yield* app.model;
-        for (const p of afterDelete.profiles.slice(1)) yield* app.deleteProfile(p.id);
-        const first = afterDelete.profiles[0];
-        if (first) yield* app.deleteProfile(first.id);
-        return { selected, afterDelete, remaining: (yield* app.model).profiles.length };
-      }),
-    );
-    expect(result.selected).toBe('Mine');
-    expect(result.afterDelete.selectedProfileID).toBe(result.afterDelete.profiles[0]?.id ?? '');
-    expect(result.remaining).toBe(1);
-  });
-
-  test('files become context blocks; unreadable ones are reported', async () => {
+describe('context', () => {
+  test('goes with every question, is saved to context.md as written, and comes back on launch', async () => {
+    const markdown = '# Interview\n\n- **Company:** Akash\n';
     const result = await harness(
-      ({ app, dir }) =>
+      ({ app, asks, dir }) =>
         Effect.gen(function* () {
-          const id = (yield* app.model).profiles[0]?.id ?? '';
-          const note = yield* app.addContextFiles(id, [join(dir, 'notes.txt'), join(dir, 'missing.txt')]);
-          return { note, context: (yield* app.model).profiles[0]?.context };
+          const seeded = copilotState(yield* app.model).hasContext;
+          yield* app.setContext(markdown);
+          yield* app.setQuestion('Hi');
+          yield* app.ask();
+          yield* waitFor(app, (x) => !x.isThinking && x.exchanges.length === 1);
+          const file = yield* Effect.promise(() => readFile(join(dir, 'context.md'), 'utf8'));
+          return {
+            seeded,
+            hasContext: copilotState(yield* app.model).hasContext,
+            prompt: asks[0]?.text,
+            file,
+          };
         }),
-      { seed: (dir) => writeFile(join(dir, 'notes.txt'), 'Prefers PostgreSQL.') },
+      { seed: (dir) => writeFile(join(dir, 'context.md'), 'from before') },
     );
-    expect(result.note).toBe("Added: notes.txt · Couldn't read: missing.txt");
-    expect(result.context).toBe('--- notes.txt ---\nPrefers PostgreSQL.');
+    expect(result.seeded).toBe(true);
+    expect(result.hasContext).toBe(true);
+    expect(result.prompt).toContain(`<context>\n${markdown.trim()}\n</context>`);
+    expect(result.file).toBe(markdown);
   });
 
   test('models come from the account once signed in', async () => {
@@ -607,9 +595,9 @@ describe('showing the panel', () => {
     expect(await shownBy((app) => app.checkLogin, { signedIn: false })).toEqual([]);
   });
 
-  test('changing its settings or its bots never does', async () => {
+  test('changing its settings or its context never does', async () => {
     const why = await shownBy((app) =>
-      Effect.all([app.setAutoAnswer(false), app.addProfile, app.setGlassOpacity(0.8), app.reset]),
+      Effect.all([app.setAutoAnswer(false), app.setContext('notes'), app.setGlassOpacity(0.8), app.reset]),
     );
     expect(why).toEqual([]);
   });

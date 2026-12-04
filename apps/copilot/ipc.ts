@@ -21,6 +21,7 @@ export const CopilotCommand = Schema.TaggedUnion({
   SetCardHeight: { height: Schema.Number, persist: Schema.Boolean },
   Copy: { text: Schema.String },
   OpenContext: {},
+  OpenTrace: {},
 });
 export type CopilotCommand = typeof CopilotCommand.Type;
 

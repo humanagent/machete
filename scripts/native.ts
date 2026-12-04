@@ -17,6 +17,7 @@ const ICONS: ReadonlyArray<readonly [string, string, number, string]> = [
   ['binoculars-fill', 'binoculars.fill', 16, 'regular'],
   ['grid', 'square.grid.2x2', 15, 'regular'],
   ['waveform', 'waveform', 16, 'regular'],
+  ['trace', 'waveform.path.ecg', 16, 'regular'],
   ['copy', 'doc.on.doc', 12, 'regular'],
   ['doc-text', 'doc.text', 12, 'medium'],
   ['doc-plus', 'doc.badge.plus', 18, 'regular'],

@@ -28,6 +28,7 @@ import { setGlass } from '../../../core/electron/Glass';
 import { hideWindow, releaseWhenIdle } from '../../../core/electron/Idle';
 import { makeRunner } from '../../../core/electron/Runner';
 import { ContextWindow } from './ContextWindow';
+import { TraceWindow } from '../../trace/electron/TraceWindow';
 
 /** Margin around the panel, so its shadow isn't clipped. */
 export const PAD = 8;
@@ -71,6 +72,7 @@ export class CopilotWindow extends Context.Service<CopilotWindow, CopilotWindowS
       const app = yield* AppState;
       const clipboard = yield* Clipboard;
       const contextWindow = yield* ContextWindow;
+      const trace = yield* TraceWindow;
       const hotkeys = yield* Hotkeys;
       const invisibility = yield* Invisibility;
       const run = yield* makeRunner<never>();
@@ -133,6 +135,7 @@ export class CopilotWindow extends Context.Service<CopilotWindow, CopilotWindowS
           SetCardHeight: ({ height, persist }) => app.setCardHeight(height, persist),
           Copy: ({ text }) => clipboard.write(text),
           OpenContext: () => contextWindow.toggle,
+          OpenTrace: () => trace.toggle,
         });
 
       const decode = Schema.decodeUnknownOption(CopilotCommand);

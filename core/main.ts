@@ -19,6 +19,7 @@ import { ClipboardPicker } from '../apps/clipboard/electron/PickerWindow';
 import { ClipboardHistory } from '../apps/clipboard/services/ClipboardHistory';
 import { ContextWindow } from '../apps/copilot/electron/ContextWindow';
 import { CopilotWindow } from '../apps/copilot/electron/CopilotWindow';
+import { TraceWindow } from '../apps/trace/electron/TraceWindow';
 import { PermissionsWindowLive } from './electron/PermissionsWindow';
 import { Clipboard, ExternalBrowserLive } from './electron/Platform';
 import { appRoot } from './electron/paths';
@@ -68,6 +69,7 @@ const Ui = Layer.mergeAll(AppsLive, StatusMenuLive, DictationMenuLive).pipe(
     ),
   ),
   Layer.provideMerge(ContextWindow.layer),
+  Layer.provideMerge(TraceWindow.layer),
   Layer.provideMerge(ScreenshotEditor.layer),
   Layer.provideMerge(Screenshots.layer),
   Layer.provideMerge(Rewrite.layer),

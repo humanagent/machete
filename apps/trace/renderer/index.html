@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'"
+    />
+    <title>Trace</title>
+    <link rel="stylesheet" href="../machete.css" />
+    <!-- What things look like is in core/design; here, only where they go. -->
+    <style>
+      .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px 18px;
+        -webkit-app-region: drag;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .head .title {
+        font-weight: 550;
+        flex: 1;
+      }
+      .head button {
+        -webkit-app-region: no-drag;
+      }
+      .note {
+        color: var(--text-soft);
+        font-size: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      td {
+        padding: 3px 0;
+      }
+      td.n {
+        text-align: right;
+        width: 90px;
+      }
+      td.spark {
+        width: 170px;
+        padding-left: 12px;
+      }
+      svg {
+        display: block;
+        width: 160px;
+        height: 18px;
+      }
+      polyline {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+      }
+      .warn {
+        color: var(--warn);
+      }
+      #saved {
+        -webkit-app-region: no-drag;
+        cursor: pointer;
+        text-decoration: underline;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <div class="head">
+        <div class="title">Trace</div>
+        <button id="save" class="btn primary" type="button">Save what just happened</button>
+      </div>
+      <div class="note" id="kept"></div>
+      <table>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="note" id="saved"></div>
+    </div>
+    <script src="main.js"></script>
+  </body>
+</html>

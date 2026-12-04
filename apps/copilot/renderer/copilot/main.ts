@@ -34,6 +34,7 @@ const el = {
   follow: byId<HTMLButtonElement>('follow'),
   followIcon: byId('followIcon'),
   context: byId<HTMLButtonElement>('context'),
+  trace: byId<HTMLButtonElement>('trace'),
   record: byId<HTMLButtonElement>('record'),
   stop: byId<HTMLButtonElement>('stop'),
   bodywrap: byId('bodywrap'),
@@ -374,6 +375,7 @@ const bindInput = Effect.sync(() => {
       send({ _tag: 'Copy', text: transcriptText(lines) });
   });
   el.context.addEventListener('click', () => send({ _tag: 'OpenContext' }));
+  el.trace.addEventListener('click', () => send({ _tag: 'OpenTrace' }));
 
   // Bottom-edge grip: drag to make the panel shorter or taller (it never moves the window).
   el.grip.addEventListener('pointerdown', (event) => {

@@ -9,6 +9,7 @@ import { ScreenshotApp } from './screenshot/electron';
 import { SnippetsApp } from './snippets/electron';
 import { WindowsApp } from './windows/electron';
 import { VideoApp } from './video/electron';
+import { TraceApp } from './trace/electron';
 
 export const AppsLive = Layer.mergeAll(
   CopilotApp,
@@ -20,4 +21,5 @@ export const AppsLive = Layer.mergeAll(
   SnippetsApp,
   CalculatorApp,
   VideoApp,
+  TraceApp,
 );

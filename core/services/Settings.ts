@@ -15,7 +15,6 @@ export const SettingsData = Schema.Struct({
   cardWidth: Schema.Number,
   cardHeight: Schema.Number,
   autoAnswer: Schema.Boolean,
-  profileID: Schema.NullOr(Schema.String),
   siwcHostID: Schema.NullOr(Schema.String),
   siwcClientID: Schema.NullOr(Schema.String),
   /** Apps whose shortcuts are off. */
@@ -34,7 +33,6 @@ export const defaultSettings: SettingsData = {
   cardWidth: 640,
   cardHeight: 560,
   autoAnswer: true,
-  profileID: null,
   siwcHostID: null,
   siwcClientID: null,
   off: [],

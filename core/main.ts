@@ -17,7 +17,7 @@ import { SnippetsWindow } from '../apps/snippets/electron/SnippetsWindow';
 import { Snippets } from '../apps/snippets/services/Snippets';
 import { ClipboardPicker } from '../apps/clipboard/electron/PickerWindow';
 import { ClipboardHistory } from '../apps/clipboard/services/ClipboardHistory';
-import { BotsWindow } from '../apps/copilot/electron/BotsWindow';
+import { ContextWindow } from '../apps/copilot/electron/ContextWindow';
 import { CopilotWindow } from '../apps/copilot/electron/CopilotWindow';
 import { PermissionsWindowLive } from './electron/PermissionsWindow';
 import { Clipboard, ExternalBrowserLive } from './electron/Platform';
@@ -33,13 +33,12 @@ import { AppPaths } from './services/AppPaths';
 import { AppState } from '../apps/copilot/services/AppState';
 import { Auth } from './services/Auth';
 import { ChatGpt } from './services/ChatGpt';
-import { ContextFiles } from '../apps/copilot/services/ContextFiles';
 import { Dictation } from '../apps/dictation/services/Dictation';
 import { FileLoggerLive } from './services/FileLogger';
 import { ModifierTaps } from './services/ModifierTaps';
 import { NativeHelper } from './services/NativeHelper';
 import { PermissionsGuide } from './services/PermissionsGuide';
-import { ProfileStore } from '../apps/copilot/services/ProfileStore';
+import { ContextStore } from '../apps/copilot/services/ContextStore';
 import { SessionStore } from '../apps/copilot/services/SessionStore';
 import { Settings } from './services/Settings';
 
@@ -48,18 +47,10 @@ const PathsLive = Layer.succeed(AppPaths, paths);
 
 const Platform = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, PathsLive);
 
-const Storage = Layer.mergeAll(Settings.layer, ProfileStore.layer, SessionStore.layer);
+const Storage = Layer.mergeAll(Settings.layer, ContextStore.layer, SessionStore.layer);
 
 const Core = AppState.layer.pipe(
-  Layer.provideMerge(
-    Layer.mergeAll(
-      ChatGpt.layer,
-      ContextFiles.layer,
-      ClipboardHistory.layer,
-      Snippets.layer,
-      Calculator.layer,
-    ),
-  ),
+  Layer.provideMerge(Layer.mergeAll(ChatGpt.layer, ClipboardHistory.layer, Snippets.layer, Calculator.layer)),
   Layer.provideMerge(Layer.mergeAll(Auth.layer, NativeHelper.layer(appRoot()))),
   Layer.provideMerge(Layer.mergeAll(Storage, ExternalBrowserLive)),
 );
@@ -76,7 +67,7 @@ const Ui = Layer.mergeAll(AppsLive, StatusMenuLive, DictationMenuLive).pipe(
       ScreenshotPreviews.layer,
     ),
   ),
-  Layer.provideMerge(BotsWindow.layer),
+  Layer.provideMerge(ContextWindow.layer),
   Layer.provideMerge(ScreenshotEditor.layer),
   Layer.provideMerge(Screenshots.layer),
   Layer.provideMerge(Rewrite.layer),

@@ -29,7 +29,7 @@ test('app paths live under the support folder', () => {
   expect(p).toEqual({
     supportDir: '/s',
     settingsFile: '/s/settings.json',
-    profilesFile: '/s/profiles.json',
+    contextFile: '/s/context.md',
     tokenFile: '/s/siwc.json',
     clipboardFile: '/s/clipboard.json',
     snippetsFile: '/s/snippets.json',

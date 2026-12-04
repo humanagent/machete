@@ -1,4 +1,4 @@
-// The copilot's model: transcript, exchanges, bots and what its panel renders.
+// The copilot's model: transcript, exchanges and what its panel renders.
 import { Schema } from 'effect';
 import { Speaker } from '../../core/domain';
 
@@ -46,24 +46,6 @@ export const Exchange = Schema.Struct({
 });
 export type Exchange = typeof Exchange.Type;
 
-export const Profile = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  instructions: Schema.String,
-  context: Schema.String,
-  /** Names and terms the conversations use, one per line: a saved recording gets them spelled right. */
-  words: Schema.String,
-});
-export type Profile = typeof Profile.Type;
-
-export const ProfileFields = Schema.Struct({
-  name: Schema.optional(Schema.String),
-  instructions: Schema.optional(Schema.String),
-  context: Schema.optional(Schema.String),
-  words: Schema.optional(Schema.String),
-});
-export type ProfileFields = typeof ProfileFields.Type;
-
 /** Everything the copilot renders. The renderer is a pure view of this value. */
 export const CopilotState = Schema.Struct({
   question: Schema.String,
@@ -96,13 +78,8 @@ export const CopilotState = Schema.Struct({
   followMode: Schema.Boolean,
   followBusy: Schema.Boolean,
   unseenFollow: Schema.Number,
-  currentProfileName: Schema.String,
+  /** Something is written in Context. */
+  hasContext: Schema.Boolean,
   focusInputTick: Schema.Number,
 });
 export type CopilotState = typeof CopilotState.Type;
-
-export const BotsState = Schema.Struct({
-  profiles: Schema.Array(Profile),
-  selectedProfileID: Schema.String,
-});
-export type BotsState = typeof BotsState.Type;

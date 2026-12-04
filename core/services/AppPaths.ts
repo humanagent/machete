@@ -6,7 +6,8 @@ import { Context, Layer } from 'effect';
 export interface AppPathsShape {
   readonly supportDir: string;
   readonly settingsFile: string;
-  readonly profilesFile: string;
+  /** Copilot's context, as pasted. */
+  readonly contextFile: string;
   readonly tokenFile: string;
   readonly clipboardFile: string;
   readonly snippetsFile: string;
@@ -26,7 +27,7 @@ export class AppPaths extends Context.Service<AppPaths, AppPathsShape>()('machet
   ): AppPathsShape => ({
     supportDir,
     settingsFile: join(supportDir, 'settings.json'),
-    profilesFile: join(supportDir, 'profiles.json'),
+    contextFile: join(supportDir, 'context.md'),
     tokenFile: join(supportDir, 'siwc.json'),
     clipboardFile: join(supportDir, 'clipboard.json'),
     snippetsFile: join(supportDir, 'snippets.json'),

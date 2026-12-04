@@ -40,10 +40,10 @@ describe('the Settings page', () => {
     ]);
   });
 
-  test('the bots have their own panel: Settings only has the button that opens it', () => {
-    const bots = tab('Copilot').rows.find((r) => r.row === 'setting' && r.field === 'copilot.bots');
-    expect(bots?.row === 'setting' && bots.setting.kind).toBe('action');
-    expect(APPS.find((a) => a.id === 'copilot')?.windows).toHaveProperty('bots');
+  test('the context has its own panel: Settings only has the button that opens it', () => {
+    const context = tab('Copilot').rows.find((r) => r.row === 'setting' && r.field === 'copilot.context');
+    expect(context?.row === 'setting' && context.setting.kind).toBe('action');
+    expect(APPS.find((a) => a.id === 'copilot')?.windows).toHaveProperty('context');
   });
 
   test('Windows can be turned off; an app with only shortcuts has no heading', () => {

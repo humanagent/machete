@@ -17,25 +17,14 @@ import {
   SubscriptionRef,
 } from 'effect';
 import type { Language, Model, Speaker } from '../../../core/domain';
-import type {
-  BotsState,
-  Exchange,
-  CopilotState,
-  Page,
-  Profile,
-  ProfileFields,
-  Session,
-  SessionSummary,
-  TranscriptLine,
-} from '../domain';
+import type { Exchange, CopilotState, Page, Session, SessionSummary, TranscriptLine } from '../domain';
 import * as Logic from '../logic';
 import { type PresetKey, Strings } from '../strings';
 import { ChatGptError, HelperError, TimeoutError } from '../../../core/errors';
 import { Auth } from '../../../core/services/Auth';
 import { ChatGpt } from '../../../core/services/ChatGpt';
-import { appendBlock, ContextFiles } from './ContextFiles';
 import { NativeHelper } from '../../../core/services/NativeHelper';
-import { newProfileID, ProfileStore } from './ProfileStore';
+import { ContextStore } from './ContextStore';
 import { SessionStore } from './SessionStore';
 import { Settings } from '../../../core/services/Settings';
 
@@ -56,7 +45,7 @@ const STOP_WAIT = Duration.seconds(3);
 /** The beginning of a recording is enough to name it. */
 const TITLE_LINES = 120;
 
-/** The whole app state. `CopilotState` and `BotsState` are views of it. */
+/** The whole app state. `CopilotState` is a view of it. */
 export interface AppModel {
   readonly question: string;
   readonly exchanges: ReadonlyArray<Exchange>;
@@ -85,8 +74,8 @@ export interface AppModel {
   readonly followBusy: boolean;
   readonly unseenFollow: number;
   readonly focusInputTick: number;
-  readonly profiles: ReadonlyArray<Profile>;
-  readonly selectedProfileID: string;
+  /** Pasted in the Context panel; goes with every request. */
+  readonly context: string;
   readonly language: Language;
   readonly dictationLanguage: Language;
   readonly model: string;
@@ -99,9 +88,6 @@ export const DEFAULT_MODELS: ReadonlyArray<Model> = [
   { slug: 'gpt-6.1-terra', name: 'GPT-6.1 Terra' },
   { slug: 'gpt-6-luna', name: 'GPT-6-Luna' },
 ];
-
-export const currentProfile = (m: AppModel): Profile | undefined =>
-  m.profiles.find((p) => p.id === m.selectedProfileID) ?? m.profiles[0];
 
 export const copilotState = (m: AppModel): CopilotState => ({
   question: m.question,
@@ -131,7 +117,7 @@ export const copilotState = (m: AppModel): CopilotState => ({
   followMode: m.followMode,
   followBusy: m.followBusy,
   unseenFollow: m.unseenFollow,
-  currentProfileName: currentProfile(m)?.name ?? '',
+  hasContext: m.context.trim() !== '',
   focusInputTick: m.focusInputTick,
 });
 
@@ -146,11 +132,6 @@ const NO_LINES: ReadonlyArray<TranscriptLine> = [];
 /** Same values in every field. */
 export const sameState = (a: CopilotState, b: CopilotState): boolean =>
   (Object.keys(a) as Array<keyof CopilotState>).every((k) => a[k] === b[k]);
-
-export const botsState = (m: AppModel): BotsState => ({
-  profiles: m.profiles,
-  selectedProfileID: m.selectedProfileID,
-});
 
 /** Things the windows must do, beyond re-rendering the state. */
 export type UiSignal = { readonly _tag: 'ShowPanel'; readonly why: 'ask' | 'recording ended' | 'sign in' };
@@ -191,13 +172,8 @@ export interface AppStateShape {
   readonly setLanguage: (language: Language) => Effect.Effect<void>;
   readonly setDictationLanguage: (language: Language) => Effect.Effect<void>;
   readonly setAutoAnswer: (on: boolean) => Effect.Effect<void>;
-  // Bots
-  readonly selectProfile: (id: string) => Effect.Effect<void>;
-  readonly addProfile: Effect.Effect<string>;
-  readonly deleteProfile: (id: string) => Effect.Effect<void>;
-  readonly updateProfile: (id: string, fields: ProfileFields) => Effect.Effect<void>;
-  /** Appends the files' text to a bot's context. Returns the note shown under the drop zone. */
-  readonly addContextFiles: (id: string, files: ReadonlyArray<string>) => Effect.Effect<string>;
+  // Context
+  readonly setContext: (context: string) => Effect.Effect<void>;
   // ChatGPT
   readonly setModel: (slug: string) => Effect.Effect<void>;
   readonly checkLogin: Effect.Effect<void>;
@@ -212,15 +188,14 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
     AppState,
     Effect.gen(function* () {
       const settings = yield* Settings;
-      const store = yield* ProfileStore;
+      const contextStore = yield* ContextStore;
       const sessionStore = yield* SessionStore;
       const auth = yield* Auth;
       const chat = yield* ChatGpt;
       const helper = yield* NativeHelper;
-      const contextFiles = yield* ContextFiles;
 
       const saved = yield* settings.get;
-      const profiles = yield* store.load;
+      const context = yield* contextStore.load;
       const sessions = yield* sessionStore.list;
       const state = yield* SubscriptionRef.make<AppModel>({
         question: '',
@@ -251,8 +226,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
         followBusy: false,
         unseenFollow: 0,
         focusInputTick: 0,
-        profiles,
-        selectedProfileID: saved.profileID ?? profiles[0]?.id ?? newProfileID(),
+        context,
         language: saved.language,
         dictationLanguage: saved.dictationLanguage,
         model: saved.model,
@@ -295,11 +269,6 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
           Effect.tapError((e) => Effect.logError(e.message)),
           Effect.ignore,
         );
-      const saveProfiles = (list: ReadonlyArray<Profile>) =>
-        store.save(list).pipe(
-          Effect.tapError((e) => Effect.logError(e.message)),
-          Effect.ignore,
-        );
       const patchExchange = (id: string, f: (e: Exchange) => Exchange) =>
         update((m) => ({ ...m, exchanges: m.exchanges.map((e) => (e.id === id ? f(e) : e)) }));
       /** A Follow check replaced before it finished: nothing of it shows, not even what it had streamed. */
@@ -327,15 +296,14 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
           const quiet = r.isFollow || !r.reveal;
           if (!quiet) yield* reveal;
           const m = yield* get;
-          const profile = currentProfile(m);
           const prompt = Logic.buildPrompt(r.instruction, {
             lines: m.lines,
             partialMe: m.partialMe,
             partialThem: m.partialThem,
             exchanges: m.exchanges,
-            context: profile?.context ?? '',
+            context: m.context,
           });
-          const instructions = Logic.systemPrompt({ instructions: profile?.instructions ?? '' });
+          const instructions = Logic.systemPrompt();
           const exchange: Exchange = {
             id: randomUUID(),
             ask: r.label,
@@ -548,9 +516,9 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
           }));
         }).pipe(Effect.catchCause((c) => Effect.logWarning(`sessions: left untitled (${Cause.pretty(c)})`)));
 
-      /** Respells the bot's names and terms the transcriber misheard, and saves it; what was heard stays in each
-       * line. Signed out or failing, the session stays as heard. */
-      const correctSession = (session: Session, terms: ReadonlyArray<string>) =>
+      /** Respells the names and terms from the context the transcriber misheard, and saves it; what was heard stays
+       * in each line. Signed out or failing, the session stays as heard. */
+      const correctSession = (session: Session, context: string) =>
         Effect.gen(function* () {
           const m = yield* get;
           const chunks = Array.from(
@@ -563,7 +531,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
                 model: m.model,
                 instructions: Strings.correctionInstructions,
                 text: Logic.correctionText(
-                  terms,
+                  context,
                   session.lines.slice(from, from + Logic.CORRECTION_CHUNK),
                   from,
                 ),
@@ -623,8 +591,8 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
             sessions: index.value,
             ...(stayed && !s.isListening ? { page: 'session' as const, session } : {}),
           }));
-          const terms = Logic.termsOf(currentProfile(yield* get)?.words ?? '');
-          yield* nameSession(terms.length > 0 ? yield* correctSession(session, terms) : session);
+          const { context } = yield* get;
+          yield* nameSession(context.trim() !== '' ? yield* correctSession(session, context) : session);
         });
 
       const openSession = (id: string) =>
@@ -801,79 +769,14 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
           );
         });
 
-      // MARK: Bots
+      // MARK: Context
 
-      const selectProfile = (id: string) =>
-        update((s) => ({ ...s, selectedProfileID: id })).pipe(Effect.andThen(persist({ profileID: id })));
-
-      const editProfiles = (f: (list: ReadonlyArray<Profile>) => ReadonlyArray<Profile>) =>
-        SubscriptionRef.modify(state, (s) => {
-          const next = f(s.profiles);
-          return [next, { ...s, profiles: next }] as const;
-        }).pipe(Effect.flatMap(saveProfiles));
-
-      const addProfile = Effect.gen(function* () {
-        const id = newProfileID();
-        yield* editProfiles((list) => [
-          ...list,
-          { id, name: 'New bot', instructions: Strings.newBotInstructions, context: '', words: '' },
-        ]);
-        return id;
-      });
-
-      const deleteProfile = (id: string) =>
-        Effect.gen(function* () {
-          const m = yield* get;
-          if (m.profiles.length <= 1) return;
-          yield* editProfiles((list) => list.filter((p) => p.id !== id));
-          const first = (yield* get).profiles[0];
-          if (m.selectedProfileID === id && first) yield* selectProfile(first.id);
-        });
-
-      const updateProfile = (id: string, fields: ProfileFields) =>
-        editProfiles((list) =>
-          list.map((p) =>
-            p.id === id
-              ? {
-                  ...p,
-                  name: fields.name ?? p.name,
-                  instructions: fields.instructions ?? p.instructions,
-                  context: fields.context ?? p.context,
-                  words: fields.words ?? p.words,
-                }
-              : p,
-          ),
+      const setContext = (context: string) =>
+        update((s) => ({ ...s, context })).pipe(
+          Effect.andThen(contextStore.save(context)),
+          Effect.tapError((e) => Effect.logError(e.message)),
+          Effect.ignore,
         );
-
-      const addContextFiles = (id: string, files: ReadonlyArray<string>) =>
-        Effect.gen(function* () {
-          const results = yield* Effect.forEach(files, (f) =>
-            contextFiles.block(f).pipe(Effect.map((block) => ({ file: f, block }))),
-          );
-          const added = results.flatMap((r) => (Option.isSome(r.block) ? [r] : []));
-          const failed = results
-            .filter((r) => Option.isNone(r.block))
-            .map((r) => r.file.split('/').at(-1) ?? r.file);
-          yield* editProfiles((list) =>
-            list.map((p) =>
-              p.id === id
-                ? {
-                    ...p,
-                    context: added.reduce(
-                      (ctx, r) => (Option.isSome(r.block) ? appendBlock(ctx, r.block.value) : ctx),
-                      p.context,
-                    ),
-                  }
-                : p,
-            ),
-          );
-          return [
-            added.length ? `Added: ${added.map((r) => r.file.split('/').at(-1)).join(', ')}` : null,
-            failed.length ? `Couldn't read: ${failed.join(', ')}` : null,
-          ]
-            .filter((x): x is string => x !== null)
-            .join(' · ');
-        });
 
       // MARK: ChatGPT
 
@@ -984,11 +887,7 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
           }),
         setAutoAnswer: (on) =>
           update((s) => ({ ...s, autoAnswer: on })).pipe(Effect.andThen(persist({ autoAnswer: on }))),
-        selectProfile,
-        addProfile,
-        deleteProfile,
-        updateProfile,
-        addContextFiles,
+        setContext,
         setModel,
         checkLogin,
         login,

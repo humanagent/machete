@@ -53,7 +53,7 @@ export const colorPicker = defineApp({
 });
 ```
 
-Machete gives it a tab in Settings with those settings and its shortcuts. Something bigger gets its own panel (`makePanel`) and a button there that opens it, like Copilot's bots.
+Machete gives it a tab in Settings with those settings and its shortcuts. Something bigger gets its own panel (`makePanel`) and a button there that opens it, like Copilot's context.
 
 `runApp` gets what each shortcut and setting does. TypeScript tells you if one is missing:
 

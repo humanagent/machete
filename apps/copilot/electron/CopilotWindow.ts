@@ -1,6 +1,6 @@
 // The copilot: a floating, non-activating panel at the top center of the built-in display.
 // Hidden from screen sharing unless the ghost says otherwise; its top edge stays put as the content grows.
-import { BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { BrowserWindow, ipcMain, shell } from 'electron';
 import {
   Context,
   Deferred,
@@ -27,7 +27,7 @@ import { copilotGlass } from '../../../core/glass';
 import { setGlass } from '../../../core/electron/Glass';
 import { hideWindow, releaseWhenIdle } from '../../../core/electron/Idle';
 import { makeRunner } from '../../../core/electron/Runner';
-import { BotsWindow } from './BotsWindow';
+import { ContextWindow } from './ContextWindow';
 
 /** Margin around the panel, so its shadow isn't clipped. */
 export const PAD = 8;
@@ -70,7 +70,7 @@ export class CopilotWindow extends Context.Service<CopilotWindow, CopilotWindowS
     Effect.gen(function* () {
       const app = yield* AppState;
       const clipboard = yield* Clipboard;
-      const bots = yield* BotsWindow;
+      const contextWindow = yield* ContextWindow;
       const hotkeys = yield* Hotkeys;
       const invisibility = yield* Invisibility;
       const run = yield* makeRunner<never>();
@@ -115,19 +115,6 @@ export class CopilotWindow extends Context.Service<CopilotWindow, CopilotWindowS
           Effect.map(([x, y]) => win.setPosition(Math.round(x + dx), Math.round(y + dy))),
         );
 
-      const botsMenu = (win: BrowserWindow, x: number, y: number) =>
-        Effect.gen(function* () {
-          const m = yield* app.model;
-          const items: Array<Electron.MenuItemConstructorOptions> = m.profiles.map((p) => ({
-            label: p.name,
-            type: 'checkbox',
-            checked: p.id === m.selectedProfileID,
-            click: () => run(app.selectProfile(p.id)),
-          }));
-          items.push({ type: 'separator' }, { label: 'Manage', click: () => run(bots.toggle) });
-          Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(x), y: Math.round(y) });
-        });
-
       const handle = (win: BrowserWindow, command: CopilotCommand) =>
         CopilotCommand.match(command, {
           Layout: ({ width, height }) =>
@@ -145,7 +132,7 @@ export class CopilotWindow extends Context.Service<CopilotWindow, CopilotWindowS
           Login: () => app.login,
           SetCardHeight: ({ height, persist }) => app.setCardHeight(height, persist),
           Copy: ({ text }) => clipboard.write(text),
-          BotsMenu: ({ x, y }) => botsMenu(win, x, y),
+          OpenContext: () => contextWindow.toggle,
         });
 
       const decode = Schema.decodeUnknownOption(CopilotCommand);

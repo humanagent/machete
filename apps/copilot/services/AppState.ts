@@ -479,14 +479,21 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
         if (!was) return;
         const navAtStop = yield* Ref.get(nav);
         yield* showPanel('recording ended');
-        yield* helper.stopListening.pipe(
-          Effect.timeout(STOP_WAIT),
-          Effect.tapError(() => Effect.logWarning('listen: the helper is slow to stop; saving what came')),
-          Effect.ignore,
-          Effect.andThen(Effect.sleep(LAST_WORDS)),
-          Effect.andThen(stopped ? saveRecording(stopped.id, navAtStop) : Effect.void),
-          Effect.forkDetach,
-        );
+        // Each step logs its time, so a stop that hangs shows which step it hung in.
+        yield* Effect.gen(function* () {
+          const helperAt = Date.now();
+          yield* helper.stopListening.pipe(
+            Effect.timeout(STOP_WAIT),
+            Effect.tapError(() => Effect.logWarning('listen: the helper is slow to stop; saving what came')),
+            Effect.ignore,
+          );
+          yield* Effect.logInfo(`listen: stop: helper ${Date.now() - helperAt} ms`);
+          yield* Effect.sleep(LAST_WORDS);
+          if (!stopped) return;
+          const saveAt = Date.now();
+          yield* saveRecording(stopped.id, navAtStop);
+          yield* Effect.logInfo(`listen: stop: saved, corrected and named in ${Date.now() - saveAt} ms`);
+        }).pipe(Effect.forkDetach);
       });
 
       /** Names a saved session from its beginning, in the background. Signed out or failing, it stays untitled. */
@@ -579,11 +586,13 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
             // Live, lines come as they're finished; kept, in the order they were said.
             lines: Logic.bySaid(r.lines),
           };
+          const savedAt = Date.now();
           const index = yield* sessionStore.save(session).pipe(
             Effect.tapError((e) => Effect.logError(e.message)),
             Effect.option,
           );
           if (Option.isNone(index)) return;
+          yield* Effect.logInfo(`listen: stop: written in ${Date.now() - savedAt} ms`);
           const stayed = (yield* Ref.get(nav)) === navAtStop;
           if (stayed) yield* moved;
           yield* update((s) => ({
@@ -592,7 +601,12 @@ export class AppState extends Context.Service<AppState, AppStateShape>()('machet
             ...(stayed && !s.isListening ? { page: 'session' as const, session } : {}),
           }));
           const { context } = yield* get;
-          yield* nameSession(context.trim() !== '' ? yield* correctSession(session, context) : session);
+          const correctAt = Date.now();
+          const corrected = context.trim() !== '' ? yield* correctSession(session, context) : session;
+          yield* Effect.logInfo(`listen: stop: corrected in ${Date.now() - correctAt} ms`);
+          const nameAt = Date.now();
+          yield* nameSession(corrected);
+          yield* Effect.logInfo(`listen: stop: named in ${Date.now() - nameAt} ms`);
         });
 
       const openSession = (id: string) =>

@@ -1,6 +1,6 @@
 # Contributing
 
-Machete is a menu bar app made of mini apps. Each one lives in its own folder in `apps/`, and anyone can add one. Nine come with it; the tenth can be yours.
+Machete is a menu bar app made of mini apps. Each one lives in its own folder in `apps/`, and anyone can add one. Eleven come with it; the twelfth can be yours.
 
 ## Start
 
@@ -53,7 +53,7 @@ export const colorPicker = defineApp({
 });
 ```
 
-Machete gives it a tab in Settings with those settings and its shortcuts. Something bigger gets its own panel (`makePanel`) and a button there that opens it, like Copilot's context.
+Settings shows them under its name: its settings in Programs, its shortcuts in Shortcuts. Something bigger gets its own panel (`makePanel`) and a button there that opens it, like Copilot's context.
 
 `runApp` gets what each shortcut and setting does. TypeScript tells you if one is missing:
 
@@ -90,7 +90,7 @@ If macOS needs something new, add a command to the Swift helper in `native/` and
 
 ## The rules
 
-- **Light.** It costs nothing while nobody uses it: windows are made the first time they open, nothing polls.
+- **Light.** It costs nothing while nobody uses it: windows are made the first time they open, nothing polls. (One exception: Usage asks the Claude and Codex CLIs every 10 minutes while it's on.)
 - **Waits to be called.** Nothing shows when Machete starts.
 - **Private.** Panels stay out of screen sharing (`makePanel` does it). Say in the pull request what leaves the Mac, if anything, and send it only when the person asks. Never log what people write.
 - **Shortcuts** can't repeat another app's, and shouldn't take one people type with. With `keys: []` it starts without one, and people record theirs in Settings.

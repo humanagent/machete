@@ -15,6 +15,7 @@ There's no download: your coding agent builds it on your Mac ([Install with an a
 - **Screenshots**: the screen or an area, with a frame around it if you want.
 - **Video**: copy a YouTube link and press ⇧⌘R: the video plays alone in a small window that floats over everything, on the external screen if there is one. ⇧⌘R always loads the last link you copied, even with a video showing; with the same link (or none), it pauses and hides the video (Esc too), and again brings it back where it was. ⌘V over the video plays the copied link too. Drag it from its top edge, resize it from the corners; a double click on the left half goes back 20 s, on the right half forward 20 s. The link goes to YouTube, nothing else leaves the Mac.
 - **Calculator**: a notepad that calculates as you type (`$20 in eur - 5%`, `20 inches in cm`).
+- **Usage**: how much of the week each of your Claude and Codex plans has used, at the top of the menu.
 
 ## Features
 
@@ -29,6 +30,7 @@ There's no download: your coding agent builds it on your Mac ([Install with an a
 - **Rewrite**: select text in any app and press ⇧⌘G: ChatGPT fixes spelling and grammar in place. ⌥⇧⌘G opens a panel with more (improve, shorter, formal, friendlier, translate) or any instruction you type. ⌘Z brings the original back. The selected text is sent to ChatGPT only when you press it; needs Accessibility and being signed in. In terminals the result is copied instead of pasted.
 - **Screenshots**: ⇧⌘3 takes the screen with the pointer, ⇧⌘4 an area (Space picks a window, Esc cancels). Each one floats at the bottom left until you copy it, save it to the Desktop, drag it into an app (Duplicate first, to drag it more than once) or close it. The pencil opens the editor, which adds a frame: your wallpaper or a color behind it, rounded corners and a shadow. Needs Screen Recording.
 - **Calculator**: ⇧⌘D opens a sheet where every line shows its result: arithmetic, percentages (`15% of 200`, `200 + 10%`), units (`5 kg in lb`, `100 °F in °C`), currencies with daily rates (`100 usd in ars`), variables (`rent = 1200`), `prev`, `sum`, `# headings`, `Label: 3 * 4`. Click a result to copy it.
+- **Usage**: the menu starts with a line per plan (`Work   36%   resets Sun 6am`): how much of the week it has used and when it resets. It finds the accounts of Claude Code (`~/.claude` and any `~/.claude-*`) and Codex, and asks their own CLIs every 10 minutes: it never reads a token, and the question uses none of the plan. Settings turns it off.
 - **Ghosts**: every panel stays out of screenshots and screen shares. The ghost in each shows that one, until you click it again or quit. Only the screenshots' floating previews always stay hidden.
 - **Private Copilot**: stays out of sight until you call it. No Dock icon, resizable by dragging its edges.
 
@@ -49,7 +51,7 @@ To update, `git pull` and steps 2 and 3 again. An ad-hoc build is a new app to m
 
 ## Settings
 
-The menu bar item has one line per program (Windows' turns its shortcuts on and off) and **Settings**: one page with the ChatGPT account and model, permissions, and each program's settings and shortcuts. Click a shortcut and press the new keys: a combination, or a right-hand modifier on its own (right ⌘). The arrow brings the default back.
+The menu bar item has one line per program (Windows' turns its shortcuts on and off) and **Settings**: General (the ChatGPT account and model, permissions), Programs (each one's settings) and Shortcuts (all of them). Click a shortcut and press the new keys: a combination, or a right-hand modifier on its own (right ⌘). The arrow brings the default back.
 
 ## Shortcuts
 

@@ -1,4 +1,4 @@
-// The Settings window, drawn from the apps' manifests: General, and a tab per app with its settings and shortcuts.
+// The Settings window, drawn from the apps' manifests: what is Machete's, each program's settings, and the shortcuts.
 // Click a shortcut to record another.
 import { Effect, Stream } from 'effect';
 import { APPS } from '../../../apps';
@@ -222,11 +222,7 @@ const rowOf = (it: Row): Node => {
       const r = row('Shortcuts', '', b);
       draws.push((s) => {
         b.disabled = !s.hotkeys.some((k) => k.changed);
-        r.say(
-          b.disabled
-            ? 'All as Machete came with. Each program has its own in its tab.'
-            : 'Every one back to what Machete came with.',
-        );
+        r.say(b.disabled ? 'All as Machete came with.' : 'Every one back to what Machete came with.');
       });
       return r.el;
     }

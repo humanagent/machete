@@ -14,7 +14,7 @@ interface Field {
   readonly name: string;
   readonly title: string;
   readonly hint?: string;
-  /** Shown in the General tab instead of the app's own. */
+  /** Shown in General instead of under the app's name in Programs. */
   readonly general?: boolean;
 }
 export type Setting =

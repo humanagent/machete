@@ -18,8 +18,18 @@ export interface SettingControl {
   /** Emits when the value changes somewhere else. */
   readonly changes?: Stream.Stream<unknown>;
 }
+/** What an app keeps at the top of the menu. */
+export interface Status {
+  readonly lines: ReadonlyArray<string>;
+}
+export interface StatusSource {
+  readonly changes: Stream.Stream<Status>;
+  /** Runs when the menu opens. */
+  readonly opened: Effect.Effect<void>;
+}
 export interface Running {
   readonly open: Effect.Effect<unknown>;
+  readonly status?: StatusSource;
   readonly settings: Readonly<Record<string, SettingControl>>;
 }
 
@@ -59,6 +69,7 @@ export interface AppMain<M extends AppManifest> {
   readonly shortcuts: Readonly<Record<Names<M['shortcuts']>, Effect.Effect<void>>>;
   /** The setting named in the manifest, at work. */
   readonly settings?: Readonly<Record<Names<M['settings']>, SettingControl>>;
+  readonly status?: StatusSource;
 }
 
 /** A mini app's main process side: runs `main` and, for as long as the layer does, has it in Machete. */
@@ -67,7 +78,7 @@ export const runApp = <M extends AppManifest, E, R>(manifest: M, main: Effect.Ef
     Effect.gen(function* () {
       const apps = yield* Apps;
       const hotkeys = yield* Hotkeys;
-      const { shortcuts, settings } = yield* main;
+      const { shortcuts, settings, status } = yield* main;
       const actions = new Map(
         Object.entries<Effect.Effect<void>>(shortcuts).map(
           ([name, action]) => [`${manifest.id}.${name}` as HotkeyID, action] as const,
@@ -80,6 +91,7 @@ export const runApp = <M extends AppManifest, E, R>(manifest: M, main: Effect.Ef
             ? hotkeys.get.pipe(Effect.flatMap(({ off }) => hotkeys.setOn(manifest.id, off.has(manifest.id))))
             : (actions.get(`${manifest.id}.${manifest.menu}`) ?? Effect.void),
         settings: settings ?? {},
+        ...(status === undefined ? {} : { status }),
       });
       yield* Effect.addFinalizer(() =>
         hotkeys.unbind([...actions.keys()]).pipe(Effect.andThen(apps.remove(manifest.id))),

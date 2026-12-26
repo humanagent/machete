@@ -1,5 +1,5 @@
 // The service against CLIs that are real processes: shell scripts that answer like Claude Code and Codex.
-import { expect, test } from 'bun:test';
+import { expect, setDefaultTimeout, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,6 +8,9 @@ import { defaultOptions, Usage, type UsageOptions } from '../../../apps/usage/se
 import type { Row } from '../../../apps/usage/usage';
 import { Settings } from '../../../core/services/Settings';
 import { filesAt, withTempDir } from '../../support/fakes';
+
+// A busy Mac takes seconds to start a new script: only what hangs may reach the 5 s limit in `run`.
+setDefaultTimeout(30_000);
 
 /** Says its week by account, and leaves in `asked` who asked and with what environment. */
 const CLAUDE = `#!/bin/sh
@@ -88,7 +91,7 @@ const run = (
 /** Waits for the rows to be as `ok` wants. */
 const until = (usage: typeof Usage.Service, ok: (rows: ReadonlyArray<Row>) => boolean) =>
   Effect.gen(function* () {
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 1000; i++) {
       const rows = yield* usage.rows;
       if (rows.length > 0 && ok(rows)) return rows;
       yield* Effect.sleep('20 millis');
@@ -122,29 +125,26 @@ test('finds the accounts and asks each its own, with a clean environment', async
 });
 
 test('one that hangs is killed with what it started; the others have their numbers', async () => {
-  await run(
-    ['bad', 'out', 'slow', 'work'],
-    (usage, home) =>
-      Effect.gen(function* () {
-        const early = yield* until(usage, (rows) => rows.filter((r) => r.last).length === 3);
-        expect(said(early)).toBe('C 6  B –  O –  S –  W 36  C 2');
-        const rows = yield* until(usage, answered);
-        expect(rows.map((r) => r.problem)).toEqual([
-          undefined,
-          'failed',
-          'signed-out',
-          'failed',
-          undefined,
-          undefined,
-        ]);
-        yield* Effect.sleep('300 millis');
-        const pids = lines(join(home, 'pids')).map(Number);
-        expect(pids.length).toBeGreaterThanOrEqual(3);
-        expect(pids.filter(alive)).toEqual([]);
-      }),
-    { timeout: '1500 millis' },
+  await run(['bad', 'out', 'slow', 'work'], (usage, home) =>
+    Effect.gen(function* () {
+      const early = yield* until(usage, (rows) => rows.filter((r) => r.last).length === 3);
+      expect(said(early)).toBe('C 6  B –  O –  S –  W 36  C 2');
+      const rows = yield* until(usage, answered);
+      expect(rows.map((r) => r.problem)).toEqual([
+        undefined,
+        'failed',
+        'signed-out',
+        'failed',
+        undefined,
+        undefined,
+      ]);
+      yield* Effect.sleep('300 millis');
+      const pids = lines(join(home, 'pids')).map(Number);
+      expect(pids.length).toBeGreaterThanOrEqual(3);
+      expect(pids.filter(alive)).toEqual([]);
+    }),
   );
-}, 15_000);
+});
 
 test('off, it stops, forgets and asks nothing; on, it asks again; the choice is kept', async () => {
   await run([], (usage, home) =>
@@ -165,26 +165,34 @@ test('off, it stops, forgets and asks nothing; on, it asks again; the choice is 
   );
 });
 
-test('refresh: not while asking, not if it is recent; and it asks by itself every so often', async () => {
-  await run(
-    [],
-    (usage, home) =>
-      Effect.gen(function* () {
-        const asked = () => lines(join(home, 'asked')).length;
-        yield* until(usage, (rows) => rows.length > 0);
-        yield* usage.refresh();
-        yield* until(usage, answered);
-        yield* usage.refresh('1 minute');
-        yield* Effect.sleep('100 millis');
-        expect(asked()).toBe(1);
-        yield* usage.refresh();
-        yield* Effect.sleep('200 millis');
-        expect(asked()).toBe(2);
-        yield* Effect.sleep('1200 millis');
-        expect(asked()).toBeGreaterThanOrEqual(3);
-      }),
-    { every: '1 second' },
+test('refresh: not while asking, and not if it asked a moment ago', async () => {
+  await run(['slow'], (usage, home) =>
+    Effect.gen(function* () {
+      const asked = () => lines(join(home, 'asked')).length;
+      // One has answered and the other hangs until its timeout: it is still asking.
+      yield* until(usage, (rows) => rows.some((r) => r.last) && asked() === 2);
+      yield* usage.refresh();
+      yield* until(usage, answered);
+      yield* usage.refresh('1 minute');
+      yield* Effect.sleep('200 millis');
+      expect(asked()).toBe(2);
+    }),
   );
+});
+
+test('refresh asks again at once, and it also asks by itself every so often', async () => {
+  const times = (home: string, usage: typeof Usage.Service, n: number) =>
+    until(usage, () => lines(join(home, 'asked')).length >= n);
+  // Only a refresh can be the second time here…
+  await run([], (usage, home) =>
+    Effect.gen(function* () {
+      yield* until(usage, answered);
+      yield* usage.refresh();
+      yield* times(home, usage, 2);
+    }),
+  );
+  // …and only the clock here.
+  await run([], (usage, home) => times(home, usage, 3), { every: '100 millis' });
 });
 
 test('without the CLIs there is nothing to say, and a first failure is tried again sooner', async () => {
@@ -199,6 +207,6 @@ test('without the CLIs there is nothing to say, and a first failure is tried aga
         yield* Effect.sleep('250 millis');
         expect(yield* usage.rows).not.toBe(first);
       }),
-    { bins: ['/nowhere'], retry: '100 millis' },
+    { bins: ['/nowhere'], retry: '100 millis', every: '100 millis' },
   );
 });

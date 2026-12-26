@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   accountsOf,
   type Answer,
+  claudePlan,
   clock,
   CODEX_ASKS,
   isCodexReply,
@@ -9,7 +10,9 @@ import {
   lineOf,
   parseClaude,
   parseCodex,
+  planName,
   type Row,
+  withPlan,
 } from '../../../apps/usage/usage';
 
 const now = new Date(2026, 11, 26, 13, 0);
@@ -75,6 +78,31 @@ describe('Claude', () => {
   });
 });
 
+describe('plans', () => {
+  test('Claude: the tier when it says more, else the subscription', () => {
+    const plan = (status: unknown) => claudePlan(JSON.stringify(status));
+    expect(plan({ email: 'someone', subscriptionType: 'max', planTier: 'max_20x' })).toBe('Max 20x');
+    expect(plan({ subscriptionType: 'team', planTier: 'other' })).toBe('Team');
+    expect(plan({ subscriptionType: 'pro' })).toBe('Pro');
+    expect(plan({ loggedIn: false, subscriptionType: null, planTier: null })).toBeUndefined();
+    expect(claudePlan('')).toBeUndefined();
+  });
+
+  test('Codex: names for people, and one we don’t know is still readable', () => {
+    expect(
+      [
+        'prolite',
+        'promax',
+        'plus',
+        'self_serve_business_prolite',
+        'enterprise_cbp_automation',
+        'edu_plus',
+      ].map(planName),
+    ).toEqual(['Pro Lite', 'Pro Max', 'Plus', 'Business', 'Enterprise', 'Edu Plus']);
+    expect(planName('unknown')).toBeUndefined();
+  });
+});
+
 describe('Codex', () => {
   const week = { usedPercent: 2, windowDurationMins: 10080, resetsAt: 1798846135 };
   const session = { usedPercent: 71, windowDurationMins: 300, resetsAt: 1798300000 };
@@ -85,6 +113,13 @@ describe('Codex', () => {
   test('the weekly window, whichever of the two it is', () => {
     expect(weekOf(parseCodex(reply({ primary: week, secondary: null })))).toEqual(expected);
     expect(weekOf(parseCodex(reply({ primary: session, secondary: week })))).toEqual(expected);
+  });
+
+  test('its plan comes with it', () => {
+    expect(weekOf(parseCodex(reply({ primary: week, planType: 'prolite' })))).toEqual({
+      ...expected,
+      plan: 'Pro Lite',
+    });
   });
 
   test('without one, or with broken JSON, it fails', () => {
@@ -143,6 +178,17 @@ describe('what the menu says', () => {
     expect(lineOf(old)).toBe('Claude   36%   at Sat 1pm');
     expect(lineOf(learn(fresh, { _tag: 'Failed', reason: 'x' }, later))).toBe('Claude   –');
     expect(lineOf(learn(old, { _tag: 'Week', week: { percent: 40 } }, later))).toBe('Claude   40%');
+  });
+
+  test('the plan by the name; it stays when only the plan, or everything, fails', () => {
+    const week: Answer = { _tag: 'Week', week: { percent: 36 } };
+    const row = learn(fresh, withPlan(week, 'Max 20x'), now);
+    expect(lineOf(row)).toBe('Claude · Max 20x   36%');
+    expect(lineOf(learn(row, withPlan(week, undefined), now))).toBe('Claude · Max 20x   36%');
+    expect(lineOf(learn(row, withPlan(week, 'Pro'), now))).toBe('Claude · Pro   36%');
+    expect(lineOf(learn(row, { _tag: 'Failed', reason: 'x' }, now))).toBe(
+      'Claude · Max 20x   36%   at Sat 1pm',
+    );
   });
 
   test('signed out', () => {

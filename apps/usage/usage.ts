@@ -13,6 +13,8 @@ export interface Week {
   /** Of the week, used: 0 to 100. */
   readonly percent: number;
   readonly resets?: Date;
+  /** "Max 20x", "Team", "Pro Lite" */
+  readonly plan?: string;
 }
 export type Answer =
   | { readonly _tag: 'Week'; readonly week: Week }
@@ -31,6 +33,24 @@ const week = (percent: number, resets: Date | undefined): Answer => ({
   _tag: 'Week',
   week: { percent: Math.round(percent), ...(resets === undefined ? {} : { resets }) },
 });
+
+/** The week with its plan, when we know it. */
+export const withPlan = (answer: Answer, plan: string | undefined): Answer =>
+  answer._tag === 'Week' && plan !== undefined ? { _tag: 'Week', week: { ...answer.week, plan } } : answer;
+
+/** A plan as its CLI writes it, for people: max_20x is "Max 20x". One we don't know yet is still readable. */
+export const planName = (id: string | null | undefined): string | undefined => {
+  if (!id || id === 'unknown' || id === 'other') return undefined;
+  if (id === 'prolite') return 'Pro Lite';
+  if (id === 'promax') return 'Pro Max';
+  // How a company pays for it is of no use here.
+  if (id.startsWith('self_serve_business')) return 'Business';
+  if (id.startsWith('enterprise') || id === 'ent26') return 'Enterprise';
+  return id
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+};
 
 // MARK: Accounts
 
@@ -90,6 +110,20 @@ export const parseClaude = (stdout: string, now: Date): Answer => {
   return failed('no weekly line');
 };
 
+const ClaudeStatus = Schema.fromJsonString(
+  Schema.Struct({
+    subscriptionType: Schema.optional(Schema.NullOr(Schema.String)),
+    planTier: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+);
+
+/** The plan in what `claude auth status --json` printed. Only the tier tells Max 5x from 20x; a team's is "other". */
+export const claudePlan = (stdout: string): string | undefined => {
+  const status = Option.getOrUndefined(Schema.decodeUnknownOption(ClaudeStatus)(stdout));
+  const tier = status?.planTier;
+  return planName(tier && tier !== 'other' ? tier : status?.subscriptionType);
+};
+
 // MARK: Codex
 
 const WEEK_MINUTES = 7 * 24 * 60;
@@ -108,6 +142,7 @@ const CodexReply = Schema.fromJsonString(
         rateLimits: Schema.Struct({
           primary: Schema.optional(Window),
           secondary: Schema.optional(Window),
+          planType: Schema.optional(Schema.NullOr(Schema.String)),
         }),
       }),
     ),
@@ -140,15 +175,17 @@ export const parseCodex = (line: string): Answer => {
     (w) => w?.windowDurationMins === WEEK_MINUTES,
   );
   if (!found) return failed('no weekly window');
-  return week(found.usedPercent, found.resetsAt === null ? undefined : new Date(found.resetsAt * 1000));
+  const resets = found.resetsAt === null ? undefined : new Date(found.resetsAt * 1000);
+  return withPlan(week(found.usedPercent, resets), planName(result?.rateLimits.planType));
 };
 
 // MARK: Shown
 
-/** A failure keeps the last number; without one, there is none to show. */
+/** A failure keeps the last number; without one, there is none to show. A week without its plan keeps the last plan. */
 export const learn = (row: Row, answer: Answer, at: Date): Row => {
   const { account, last } = row;
-  if (answer._tag === 'Week') return { account, last: { ...answer.week, at } };
+  if (answer._tag === 'Week')
+    return { account, last: { ...(last?.plan ? { plan: last.plan } : {}), ...answer.week, at } };
   if (answer._tag === 'SignedOut') return { account, problem: 'signed-out' };
   return { account, ...(last ? { last } : {}), problem: 'failed' };
 };
@@ -160,10 +197,10 @@ export const clock = (d: Date): string => {
   return `${d.getHours() % 12 || 12}${minutes}${d.getHours() < 12 ? 'am' : 'pm'}`;
 };
 
-/** "Work   36%   resets Sun 6am" */
+/** "Work · Max 20x   36%   resets Sun 6am" */
 export const lineOf = ({ account, last, problem }: Row): string =>
   [
-    account.name,
+    last?.plan ? `${account.name} · ${last.plan}` : account.name,
     ...(problem === 'signed-out' ? ['sign in'] : [last ? `${last.percent}%` : '–']),
     ...(problem === 'failed' && last ? [`at ${DAYS[last.at.getDay()]} ${clock(last.at)}`] : []),
     ...(problem === undefined && last?.resets

@@ -14,6 +14,14 @@ setDefaultTimeout(30_000);
 
 /** Says its week by account, and leaves in `asked` who asked and with what environment. */
 const CLAUDE = `#!/bin/sh
+if [ "$1" = auth ]; then
+  case "$CLAUDE_CONFIG_DIR" in
+    *-mute) echo $$ >> "$HOME/pids"; exec sleep 60 ;;
+    *-work) printf '{"email":"someone","subscriptionType":"team","planTier":"other"}' ;;
+    *) printf '{"email":"someone","subscriptionType":"max","planTier":"max_20x"}' ;;
+  esac
+  exit
+fi
 echo "\${CLAUDE_CONFIG_DIR:-default} \${ANTHROPIC_API_KEY:-clean} $*" >> "$HOME/asked"
 case "$CLAUDE_CONFIG_DIR" in
   *-slow) echo $$ >> "$HOME/pids"; sleep 60 & echo $! >> "$HOME/pids"; trap '' TERM; wait; wait ;;
@@ -28,7 +36,7 @@ echo $$ >> "$HOME/pids"
 while read -r line; do
   case "$line" in
     *initialize\\"*) echo '{"id":1,"result":{}}'; echo '{"method":"account/updated"}' ;;
-    *rateLimits*) echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":2,"windowDurationMins":10080,"resetsAt":1798846135}}}}' ;;
+    *rateLimits*) echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":2,"windowDurationMins":10080,"resetsAt":1798846135},"planType":"prolite"}}}' ;;
   esac
 done
 `;
@@ -143,6 +151,21 @@ test('one that hangs is killed with what it started; the others have their numbe
       expect(pids.length).toBeGreaterThanOrEqual(3);
       expect(pids.filter(alive)).toEqual([]);
     }),
+  );
+});
+
+test('each with its plan; if the plan never comes, the number does', async () => {
+  await run(
+    ['mute', 'work'],
+    (usage, home) =>
+      Effect.gen(function* () {
+        const rows = yield* until(usage, answered);
+        expect(said(rows)).toBe('C 6  M 6  W 36  C 2');
+        expect(rows.map((r) => r.last?.plan)).toEqual(['Max 20x', undefined, 'Team', 'Pro Lite']);
+        yield* Effect.sleep('300 millis');
+        expect(lines(join(home, 'pids')).map(Number).filter(alive)).toEqual([]);
+      }),
+    { timeout: '20 seconds', planTimeout: '3 seconds' },
   );
 });
 

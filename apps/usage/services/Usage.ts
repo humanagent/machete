@@ -22,12 +22,14 @@ import {
   type Account,
   accountsOf,
   type Answer,
+  claudePlan,
   CODEX_ASKS,
   isCodexReply,
   learn,
   parseClaude,
   parseCodex,
   type Row,
+  withPlan,
 } from '../usage';
 
 export interface UsageOptions {
@@ -38,6 +40,8 @@ export interface UsageOptions {
   /** After a first failure, sooner. */
   readonly retry: Duration.Input;
   readonly timeout: Duration.Input;
+  /** For the plan's name, asked apart: without it there is still a number to show. */
+  readonly planTimeout: Duration.Input;
 }
 export const defaultOptions = (home = homedir()): UsageOptions => ({
   home,
@@ -53,6 +57,7 @@ export const defaultOptions = (home = homedir()): UsageOptions => ({
   every: '10 minutes',
   retry: '1 minute',
   timeout: '30 seconds',
+  planTimeout: '5 seconds',
 });
 
 export interface UsageShape {
@@ -139,7 +144,21 @@ export class Usage extends Context.Service<Usage, UsageShape>()('machete/Usage')
               const out = yield* spawner.string(
                 ChildProcess.make(bin.value, args, { ...run(account), stdin: 'ignore' }),
               );
-              return parseClaude(out, new Date());
+              const answer = parseClaude(out, new Date());
+              if (answer._tag !== 'Week') return answer;
+              const status = yield* spawner
+                .string(
+                  ChildProcess.make(bin.value, ['auth', 'status', '--json'], {
+                    ...run(account),
+                    stdin: 'ignore',
+                  }),
+                )
+                .pipe(
+                  Effect.scoped,
+                  Effect.timeout(options.planTimeout),
+                  Effect.orElseSucceed(() => ''),
+                );
+              return withPlan(answer, claudePlan(status));
             }
             const server = yield* spawner.spawn(
               ChildProcess.make(bin.value, ['app-server'], {

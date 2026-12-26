@@ -1,0 +1,201 @@
+// The service against CLIs that are real processes: shell scripts that answer like Claude Code and Codex.
+import { expect, test } from 'bun:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Effect, Layer } from 'effect';
+import { defaultOptions, Usage, type UsageOptions } from '../../../apps/usage/services/Usage';
+import { type Row, titleOf } from '../../../apps/usage/usage';
+import { Settings } from '../../../core/services/Settings';
+import { filesAt, withTempDir } from '../../support/fakes';
+
+/** Says its week by account, and leaves in `asked` who asked and with what environment. */
+const CLAUDE = `#!/bin/sh
+echo "\${CLAUDE_CONFIG_DIR:-default} \${ANTHROPIC_API_KEY:-clean} $*" >> "$HOME/asked"
+case "$CLAUDE_CONFIG_DIR" in
+  *-slow) echo $$ >> "$HOME/pids"; sleep 60 & echo $! >> "$HOME/pids"; trap '' TERM; wait; wait ;;
+  *-out) printf '{"result":"Estimated cost:        $0.0000"}' ;;
+  *-bad) echo 'Segmentation fault'; exit 139 ;;
+  *-work) printf '{"result":"Current week (all models): 36%% used · resets Dec 27 at 6am (X)"}' ;;
+  *) printf '{"result":"Current week (all models): 6%% used · resets Dec 31 at 9pm (X)"}' ;;
+esac
+`;
+const CODEX = `#!/bin/sh
+echo $$ >> "$HOME/pids"
+while read -r line; do
+  case "$line" in
+    *initialize\\"*) echo '{"id":1,"result":{}}'; echo '{"method":"account/updated"}' ;;
+    *rateLimits*) echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":2,"windowDurationMins":10080,"resetsAt":1798846135}}}}' ;;
+  esac
+done
+`;
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const lines = (file: string) =>
+  existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : [];
+
+const run = (
+  accounts: ReadonlyArray<string>,
+  f: (usage: typeof Usage.Service, home: string) => Effect.Effect<unknown, unknown>,
+  options: Partial<UsageOptions> = {},
+) =>
+  Effect.runPromise(
+    withTempDir((home) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(async () => {
+          const signedIn = JSON.stringify({ oauthAccount: { emailAddress: 'someone' } });
+          await writeFile(join(home, '.claude.json'), signedIn);
+          for (const name of accounts) {
+            await mkdir(join(home, `.claude-${name}`));
+            await writeFile(join(home, `.claude-${name}`, '.claude.json'), signedIn);
+          }
+          // Folders that aren't accounts.
+          await mkdir(join(home, '.claude-empty'));
+          await mkdir(join(home, '.claude-never'));
+          await writeFile(join(home, '.claude-never', '.claude.json'), '{}');
+          await mkdir(join(home, '.codex'));
+          await writeFile(join(home, '.codex', 'auth.json'), 'not read');
+          await mkdir(join(home, 'bin'));
+          for (const [name, script] of [
+            ['claude', CLAUDE],
+            ['codex', CODEX],
+          ] as const) {
+            await writeFile(join(home, 'bin', name), script);
+            await chmod(join(home, 'bin', name), 0o755);
+          }
+        });
+        const layer = Usage.layerWith({
+          ...defaultOptions(home),
+          bins: [join(home, 'nowhere'), join(home, 'bin')],
+          timeout: '5 seconds',
+          ...options,
+        }).pipe(Layer.provide(Settings.layer), Layer.provide(filesAt(home)));
+        yield* Effect.flatMap(Usage, (usage) => f(usage, home)).pipe(Effect.provide(layer));
+      }),
+    ).pipe(Effect.orDie),
+  );
+
+/** Waits for the rows to be as `ok` wants. */
+const until = (usage: typeof Usage.Service, ok: (rows: ReadonlyArray<Row>) => boolean) =>
+  Effect.gen(function* () {
+    for (let i = 0; i < 400; i++) {
+      const rows = yield* usage.rows;
+      if (rows.length > 0 && ok(rows)) return rows;
+      yield* Effect.sleep('20 millis');
+    }
+    throw new Error(`never: ${titleOf(yield* usage.rows)}`);
+  });
+const answered = (rows: ReadonlyArray<Row>) => rows.every((r) => r.last || r.problem);
+
+test('finds the accounts and asks each its own, with a clean environment', async () => {
+  process.env['ANTHROPIC_API_KEY'] = 'ours';
+  process.env['CLAUDE_CONFIG_DIR'] = '/ours';
+  try {
+    await run(['work'], (usage, home) =>
+      Effect.gen(function* () {
+        expect(titleOf(yield* until(usage, answered))).toBe('C 6  W 36  X 2');
+        const asked = lines(join(home, 'asked')).sort();
+        expect(asked).toHaveLength(2);
+        expect(asked.map((l) => l.split(' ').slice(0, 2))).toEqual([
+          [join(home, '.claude-work'), 'clean'],
+          ['default', 'clean'],
+        ]);
+        for (const l of asked) expect(l).toContain('--no-session-persistence');
+        yield* Effect.sleep('300 millis');
+        expect(lines(join(home, 'pids')).map(Number).filter(alive)).toEqual([]);
+      }),
+    );
+  } finally {
+    delete process.env['ANTHROPIC_API_KEY'];
+    delete process.env['CLAUDE_CONFIG_DIR'];
+  }
+});
+
+test('one that hangs is killed with what it started; the others have their numbers', async () => {
+  await run(
+    ['bad', 'out', 'slow', 'work'],
+    (usage, home) =>
+      Effect.gen(function* () {
+        const early = yield* until(usage, (rows) => rows.filter((r) => r.last).length === 3);
+        expect(titleOf(early)).toBe('C 6  B –  O –  S –  W 36  X 2');
+        const rows = yield* until(usage, answered);
+        expect(rows.map((r) => r.problem)).toEqual([
+          undefined,
+          'failed',
+          'signed-out',
+          'failed',
+          undefined,
+          undefined,
+        ]);
+        yield* Effect.sleep('300 millis');
+        const pids = lines(join(home, 'pids')).map(Number);
+        expect(pids.length).toBeGreaterThanOrEqual(3);
+        expect(pids.filter(alive)).toEqual([]);
+      }),
+    { timeout: '1500 millis' },
+  );
+}, 15_000);
+
+test('off, it stops, forgets and asks nothing; on, it asks again; the choice is kept', async () => {
+  await run([], (usage, home) =>
+    Effect.gen(function* () {
+      const asked = () => lines(join(home, 'asked')).length;
+      yield* until(usage, answered);
+      yield* usage.show(false);
+      expect(yield* usage.shown).toBe(false);
+      expect(yield* usage.rows).toEqual([]);
+      yield* usage.refresh();
+      yield* Effect.sleep('200 millis');
+      expect(asked()).toBe(1);
+      expect(JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8')).showUsage).toBe(false);
+      yield* usage.show(true);
+      yield* until(usage, answered);
+      expect(asked()).toBe(2);
+    }),
+  );
+});
+
+test('refresh: not while asking, not if it is recent; and it asks by itself every so often', async () => {
+  await run(
+    [],
+    (usage, home) =>
+      Effect.gen(function* () {
+        const asked = () => lines(join(home, 'asked')).length;
+        yield* until(usage, (rows) => rows.length > 0);
+        yield* usage.refresh();
+        yield* until(usage, answered);
+        yield* usage.refresh('1 minute');
+        yield* Effect.sleep('100 millis');
+        expect(asked()).toBe(1);
+        yield* usage.refresh();
+        yield* Effect.sleep('200 millis');
+        expect(asked()).toBe(2);
+        yield* Effect.sleep('1200 millis');
+        expect(asked()).toBeGreaterThanOrEqual(3);
+      }),
+    { every: '1 second' },
+  );
+});
+
+test('without the CLIs there is nothing to say, and a first failure is tried again sooner', async () => {
+  await run(
+    [],
+    (usage, home) =>
+      Effect.gen(function* () {
+        expect(titleOf(yield* until(usage, answered))).toBe('C –  X –');
+        expect((yield* usage.rows).map((r) => r.problem)).toEqual(['failed', 'failed']);
+        expect(lines(join(home, 'asked'))).toEqual([]);
+        const first = yield* usage.rows;
+        yield* Effect.sleep('250 millis');
+        expect(yield* usage.rows).not.toBe(first);
+      }),
+    { bins: ['/nowhere'], retry: '100 millis' },
+  );
+});

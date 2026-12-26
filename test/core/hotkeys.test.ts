@@ -11,10 +11,11 @@ const press = (code: string, mods = '') => ({
 });
 
 describe('shortcuts', () => {
-  test('no two defaults share keys, and every program has at least one', () => {
+  test('no two defaults share keys, and every program has at least one, or only settings', () => {
     const all = HOTKEYS.flatMap((k) => k.keys.map(canonical));
     expect(new Set(all).size).toBe(all.length);
-    for (const { id } of APPS) expect(HOTKEYS.some((k) => k.app === id)).toBe(true);
+    for (const { id, settings = [] } of APPS)
+      expect(HOTKEYS.some((k) => k.app === id) || settings.length > 0).toBe(true);
   });
 
   test('one spelling per combination', () => {

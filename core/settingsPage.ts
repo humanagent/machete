@@ -55,7 +55,9 @@ export const pageOf = (
       rows: [
         ...own,
         // Nothing to open: its shortcuts can be turned off instead.
-        ...(app.menu === undefined ? [{ row: 'switch', app: app.id } as const] : []),
+        ...(app.menu === undefined && app.shortcuts.length > 0
+          ? [{ row: 'switch', app: app.id } as const]
+          : []),
         ...(own.length > 0 && shortcuts.length > 0 ? [{ row: 'heading', text: 'Shortcuts' } as const] : []),
         ...shortcuts,
       ],

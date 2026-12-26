@@ -52,6 +52,10 @@ describe('the Settings page', () => {
     expect(kinds(tab('Dictation').rows)).toEqual(['setting', 'heading', 'shortcut']);
   });
 
+  test('an app without shortcuts has no switch for them', () => {
+    expect(kinds(tab('Usage').rows)).toEqual(['setting']);
+  });
+
   test('an app with nothing to set still has its tab', () => {
     const bare: AppManifest = { id: 'x', name: 'X', icon: '<path/>', shortcuts: [], menu: 'none' };
     expect(pageOf([bare], [])[1]).toEqual({ app: 'x', name: 'X', icon: '<path/>', rows: [] });

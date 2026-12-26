@@ -71,9 +71,9 @@ nav {
 }
 nav button {
   flex: none;
-  min-width: 78px;
+  /* Every tab fits in the narrowest window. */
   height: 58px;
-  padding: 0 12px;
+  padding: 0 7px;
   border-radius: 17px;
   background: none;
   color: var(--sec);

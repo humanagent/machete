@@ -1,6 +1,6 @@
 # Contributing
 
-Machete is a menu bar app made of mini apps. Each one lives in its own folder in `apps/`, and anyone can add one. Nine come with it; the tenth can be yours.
+Machete is a menu bar app made of mini apps. Each one lives in its own folder in `apps/`, and anyone can add one. Eleven come with it; the twelfth can be yours.
 
 ## Start
 
@@ -90,8 +90,8 @@ If macOS needs something new, add a command to the Swift helper in `native/` and
 
 ## The rules
 
-- **Light.** It costs nothing while nobody uses it: windows are made the first time they open, nothing polls.
-- **Waits to be called.** Nothing shows when Machete starts.
+- **Light.** It costs nothing while nobody uses it: windows are made the first time they open, nothing polls. (One exception: Usage asks the Claude and Codex CLIs every 10 minutes while it's shown.)
+- **Waits to be called.** Nothing shows when Machete starts. (Same exception: Usage's numbers beside the menu bar icon.)
 - **Private.** Panels stay out of screen sharing (`makePanel` does it). Say in the pull request what leaves the Mac, if anything, and send it only when the person asks. Never log what people write.
 - **Shortcuts** can't repeat another app's, and shouldn't take one people type with. With `keys: []` it starts without one, and people record theirs in Settings.
 - **Only your folder.** One app doesn't import from another. If two need the same thing, it goes in `core/`. (Dictation and Rewrite still read Copilot's state. That debt is ours; don't add to it.)

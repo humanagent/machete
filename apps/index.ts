@@ -10,6 +10,7 @@ import { snippets } from './snippets/app';
 import { windows } from './windows/app';
 import { video } from './video/app';
 import { trace } from './trace/app';
+import { usage } from './usage/app';
 
 export const APPS: ReadonlyArray<AppManifest> = [
   copilot,
@@ -22,4 +23,5 @@ export const APPS: ReadonlyArray<AppManifest> = [
   calculator,
   video,
   trace,
+  usage,
 ];

@@ -10,7 +10,6 @@ import {
   parseClaude,
   parseCodex,
   type Row,
-  titleOf,
 } from '../../../apps/usage/usage';
 
 const now = new Date(2026, 11, 26, 13, 0);
@@ -115,35 +114,32 @@ test('accounts: the default first, the others by name, Codex last', () => {
     folders: ['.claude-work', '.claude-home'],
     codex: true,
   });
-  expect(found.map((a) => [a.letter, a.name, a.configDir])).toEqual([
-    ['C', 'Claude', undefined],
-    ['H', 'Home', '/h/.claude-home'],
-    ['W', 'Work', '/h/.claude-work'],
-    ['X', 'Codex', undefined],
+  expect(found.map((a) => [a.name, a.configDir])).toEqual([
+    ['Claude', undefined],
+    ['Home', '/h/.claude-home'],
+    ['Work', '/h/.claude-work'],
+    ['Codex', undefined],
   ]);
   expect(accountsOf({ home: '/h', claude: false, folders: [], codex: false })).toEqual([]);
 });
 
-describe('what the menu bar says', () => {
-  const [account, codex] = accountsOf({ home: '/h', claude: true, folders: [], codex: true });
+describe('what the menu says', () => {
+  const [account] = accountsOf({ home: '/h', claude: true, folders: [], codex: false });
   const fresh: Row = { account: account! };
   const known = learn(fresh, { _tag: 'Week', week: { percent: 36, resets: new Date(2026, 11, 27, 6) } }, now);
 
   test('a number, or a dash when there is none', () => {
-    expect(titleOf([known, { account: codex! }])).toBe('C 36  X –');
     expect(lineOf(known)).toBe('Claude   36%   resets Sun 6am');
     expect(lineOf(fresh)).toBe('Claude   –');
-    expect(titleOf([])).toBe('');
   });
 
   test('0% is a number', () => {
-    expect(titleOf([learn(fresh, { _tag: 'Week', week: { percent: 0 } }, now)])).toBe('C 0');
+    expect(lineOf(learn(fresh, { _tag: 'Week', week: { percent: 0 } }, now))).toBe('Claude   0%');
   });
 
   test('after a failure: the last number and when it was', () => {
     const later = new Date(2026, 11, 26, 14, 5);
     const old = learn(known, { _tag: 'Failed', reason: 'timed out' }, later);
-    expect(titleOf([old])).toBe('C 36');
     expect(lineOf(old)).toBe('Claude   36%   at Sat 1pm');
     expect(lineOf(learn(fresh, { _tag: 'Failed', reason: 'x' }, later))).toBe('Claude   –');
     expect(lineOf(learn(old, { _tag: 'Week', week: { percent: 40 } }, later))).toBe('Claude   40%');
@@ -151,7 +147,6 @@ describe('what the menu bar says', () => {
 
   test('signed out', () => {
     const out = learn(known, { _tag: 'SignedOut' }, now);
-    expect(titleOf([out])).toBe('C –');
     expect(lineOf(out)).toBe('Claude   sign in');
   });
 

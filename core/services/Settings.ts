@@ -21,7 +21,7 @@ export const SettingsData = Schema.Struct({
   off: Schema.Array(Schema.String),
   /** No icon in the Dock. */
   hideDock: Schema.Boolean,
-  /** The Claude and Codex plans' week, beside the menu bar icon. */
+  /** The Claude and Codex plans' week, in the menu. */
   showUsage: Schema.Boolean,
   hotkeys: HotkeyChanges,
 });

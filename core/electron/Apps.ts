@@ -18,9 +18,8 @@ export interface SettingControl {
   /** Emits when the value changes somewhere else. */
   readonly changes?: Stream.Stream<unknown>;
 }
-/** What an app keeps in the menu bar: text beside the icon, and lines at the top of the menu. */
+/** What an app keeps at the top of the menu. */
 export interface Status {
-  readonly title: string;
   readonly lines: ReadonlyArray<string>;
 }
 export interface StatusSource {

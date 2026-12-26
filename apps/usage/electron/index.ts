@@ -1,11 +1,11 @@
-// What Usage does in Machete: the numbers beside the menu bar icon, their lines in its menu, and the setting.
+// What Usage does in Machete: a line per plan in the menu, and the setting.
 import { powerMonitor } from 'electron';
 import { Effect, Stream } from 'effect';
 import { runApp } from '../../../core/electron/Apps';
 import { makeRunner } from '../../../core/electron/Runner';
 import { usage } from '../app';
 import { Usage } from '../services/Usage';
-import { lineOf, titleOf } from '../usage';
+import { lineOf } from '../usage';
 
 export const UsageApp = runApp(
   usage,
@@ -27,9 +27,7 @@ export const UsageApp = runApp(
         },
       },
       status: {
-        changes: service.changes.pipe(
-          Stream.map((rows) => ({ title: titleOf(rows), lines: rows.map(lineOf) })),
-        ),
+        changes: service.changes.pipe(Stream.map((rows) => ({ lines: rows.map(lineOf) }))),
         opened: service.refresh('1 minute'),
       },
     };

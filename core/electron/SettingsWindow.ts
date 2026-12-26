@@ -67,7 +67,7 @@ export class SettingsWindow extends Context.Service<SettingsWindow, { readonly s
         const win = new BrowserWindow({
           width: 980,
           height: 660,
-          minWidth: 980,
+          minWidth: 940,
           minHeight: 460,
           title: 'Machete Settings',
           show: false,

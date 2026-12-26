@@ -5,7 +5,7 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { defaultOptions, Usage, type UsageOptions } from '../../../apps/usage/services/Usage';
-import { type Row, titleOf } from '../../../apps/usage/usage';
+import type { Row } from '../../../apps/usage/usage';
 import { Settings } from '../../../core/services/Settings';
 import { filesAt, withTempDir } from '../../support/fakes';
 
@@ -38,6 +38,9 @@ const alive = (pid: number) => {
     return false;
   }
 };
+/** "C 6  W 36": each account's initial and its number. */
+const said = (rows: ReadonlyArray<Row>) =>
+  rows.map((r) => `${r.account.name.charAt(0)} ${r.last?.percent ?? '–'}`).join('  ');
 const lines = (file: string) =>
   existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : [];
 
@@ -90,7 +93,7 @@ const until = (usage: typeof Usage.Service, ok: (rows: ReadonlyArray<Row>) => bo
       if (rows.length > 0 && ok(rows)) return rows;
       yield* Effect.sleep('20 millis');
     }
-    throw new Error(`never: ${titleOf(yield* usage.rows)}`);
+    throw new Error(`never: ${said(yield* usage.rows)}`);
   });
 const answered = (rows: ReadonlyArray<Row>) => rows.every((r) => r.last || r.problem);
 
@@ -100,7 +103,7 @@ test('finds the accounts and asks each its own, with a clean environment', async
   try {
     await run(['work'], (usage, home) =>
       Effect.gen(function* () {
-        expect(titleOf(yield* until(usage, answered))).toBe('C 6  W 36  X 2');
+        expect(said(yield* until(usage, answered))).toBe('C 6  W 36  C 2');
         const asked = lines(join(home, 'asked')).sort();
         expect(asked).toHaveLength(2);
         expect(asked.map((l) => l.split(' ').slice(0, 2))).toEqual([
@@ -124,7 +127,7 @@ test('one that hangs is killed with what it started; the others have their numbe
     (usage, home) =>
       Effect.gen(function* () {
         const early = yield* until(usage, (rows) => rows.filter((r) => r.last).length === 3);
-        expect(titleOf(early)).toBe('C 6  B –  O –  S –  W 36  X 2');
+        expect(said(early)).toBe('C 6  B –  O –  S –  W 36  C 2');
         const rows = yield* until(usage, answered);
         expect(rows.map((r) => r.problem)).toEqual([
           undefined,
@@ -189,7 +192,7 @@ test('without the CLIs there is nothing to say, and a first failure is tried aga
     [],
     (usage, home) =>
       Effect.gen(function* () {
-        expect(titleOf(yield* until(usage, answered))).toBe('C –  X –');
+        expect(said(yield* until(usage, answered))).toBe('C –  C –');
         expect((yield* usage.rows).map((r) => r.problem)).toEqual(['failed', 'failed']);
         expect(lines(join(home, 'asked'))).toEqual([]);
         const first = yield* usage.rows;

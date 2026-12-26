@@ -30,11 +30,6 @@ export const StatusMenuLive = Layer.effectDiscard(
     let open = false;
     let waiting = false;
 
-    const drawTitle = Effect.sync(() => {
-      const title = APPS.flatMap((a) => statuses.get(a.id)?.title || []).join('  ');
-      // Digits of one width: the icons beside it don't move when a number changes.
-      tray.setTitle(title === '' ? '' : ` ${title}`, { fontType: 'monospacedDigit' });
-    });
     const drawMenu = Effect.gen(function* () {
       // Replacing the menu someone is reading would take it from under the pointer.
       if (open) {
@@ -87,7 +82,7 @@ export const StatusMenuLive = Layer.effectDiscard(
       });
       tray.setContextMenu(menu);
     });
-    /** Follows what each running app keeps in the menu bar. */
+    /** Follows what each running app keeps in the menu. */
     const follow = Effect.gen(function* () {
       for (const [id, { status }] of yield* apps.get)
         if (status)
@@ -96,10 +91,7 @@ export const StatusMenuLive = Layer.effectDiscard(
             id,
             status.changes.pipe(
               Stream.runForEach((now) =>
-                Effect.sync(() => statuses.set(id, now)).pipe(
-                  Effect.andThen(drawTitle),
-                  Effect.andThen(drawMenu),
-                ),
+                Effect.sync(() => statuses.set(id, now)).pipe(Effect.andThen(drawMenu)),
               ),
             ),
             { onlyIfMissing: true },

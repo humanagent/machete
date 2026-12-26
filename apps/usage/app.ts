@@ -9,8 +9,9 @@ export const usage = defineApp({
   settings: [
     {
       name: 'show',
-      title: 'Show in the menu bar',
-      hint: 'How much of the week each Claude and Codex plan on this Mac has used. Off, it asks nothing.',
+      title: 'Claude and Codex usage',
+      hint: 'How much of the week each plan has used, at the top of the menu. Off, it asks nothing.',
+      general: true,
       kind: 'toggle',
     },
   ],

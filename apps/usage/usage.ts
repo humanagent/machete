@@ -1,11 +1,9 @@
-// How much of its week each Claude and Codex plan has used: what the CLIs answer, and how the menu bar says it.
+// How much of its week each Claude and Codex plan has used: what the CLIs answer, and how the menu says it.
 import { Option, Schema } from 'effect';
 
 export interface Account {
   readonly id: string;
   readonly name: string;
-  /** What stands for it in the menu bar. */
-  readonly letter: string;
   readonly kind: 'claude' | 'codex';
   /** CLAUDE_CONFIG_DIR. The default account has none: naming its folder makes Claude Code look for another login. */
   readonly configDir?: string;
@@ -48,18 +46,17 @@ export const accountsOf = (found: {
   readonly folders: ReadonlyArray<string>;
   readonly codex: boolean;
 }): ReadonlyArray<Account> => [
-  ...(found.claude ? [{ id: 'claude', name: 'Claude', letter: 'C', kind: 'claude' } as const] : []),
+  ...(found.claude ? [{ id: 'claude', name: 'Claude', kind: 'claude' } as const] : []),
   ...[...found.folders].sort().map((folder): Account => {
     const name = named(folder);
     return {
       id: folder,
       name,
-      letter: name.charAt(0),
       kind: 'claude',
       configDir: `${found.home}/${folder}`,
     };
   }),
-  ...(found.codex ? [{ id: 'codex', name: 'Codex', letter: 'X', kind: 'codex' } as const] : []),
+  ...(found.codex ? [{ id: 'codex', name: 'Codex', kind: 'codex' } as const] : []),
 ];
 
 // MARK: Claude
@@ -162,10 +159,6 @@ export const clock = (d: Date): string => {
   const minutes = d.getMinutes() === 0 ? '' : `:${String(d.getMinutes()).padStart(2, '0')}`;
   return `${d.getHours() % 12 || 12}${minutes}${d.getHours() < 12 ? 'am' : 'pm'}`;
 };
-
-/** "C 6  A 36  R 3  X 2" */
-export const titleOf = (rows: ReadonlyArray<Row>): string =>
-  rows.map(({ account, last }) => `${account.letter} ${last?.percent ?? '–'}`).join('  ');
 
 /** "Work   36%   resets Sun 6am" */
 export const lineOf = ({ account, last, problem }: Row): string =>
